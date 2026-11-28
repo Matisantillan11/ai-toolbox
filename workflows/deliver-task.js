@@ -1,12 +1,12 @@
 export const meta = {
   name: 'deliver-task',
-  description: 'Plan, implement, verify and open a PR for a well-defined task (quick_task, implementation or refactor)',
+  description: 'Plan, implement, verify and correct a well-defined task (quick_task, implementation or refactor), ending at an uncommitted, verified diff',
   whenToUse: 'Claude Code only. Deterministic version of the orchestrator routes quick_task, implementation and refactor. Pass a task description, or an object with intent, request, ticketId, sdd, branch and baseBranch.',
   phases: [
     { title: 'Plan', detail: 'plan-expert-agent produces the SDD (skipped when an SDD is passed in)' },
-    { title: 'Implement', detail: 'implement-task-agent commits the change on the feature branch' },
-    { title: 'Verify', detail: 'verify-task-agent gate, looping fixes back to implement-task-agent' },
-    { title: 'Deliver', detail: 'security and a11y gates in parallel, then create-pr' },
+    { title: 'Implement', detail: 'implement-task-agent writes the change on the feature branch, uncommitted' },
+    { title: 'Verify', detail: 'verify-task-agent (deterministic checks + review + criteria), then security and a11y gates in parallel' },
+    { title: 'Correct', detail: 'any blocking finding goes back to implement-task-agent, up to 3 rounds' },
   ],
 }
 
@@ -21,6 +21,7 @@ const DELIVER_INTENTS = new Set(['quick_task', 'implementation', 'refactor'])
 const NON_INTERACTIVE = `You are running inside a Claude Code workflow and cannot talk to the user.
 Do NOT call AskUserQuestion. If a missing product decision or ambiguous requirement blocks you,
 stop and return status "needs_input" with the exact questions instead of guessing.`
+const NO_GIT_WRITES = 'Do not commit, push, stage, or open a PR. The only allowed git write is checking out the branch above.'
 
 const PLAN_SCHEMA = {
   type: 'object',
@@ -45,9 +46,9 @@ const PLAN_SCHEMA = {
 const IMPLEMENT_SCHEMA = {
   type: 'object',
   properties: {
-    status: { type: 'string', enum: ['committed', 'needs_input', 'failed'] },
+    status: { type: 'string', enum: ['implemented', 'needs_input', 'failed'] },
     branch: { type: 'string' },
-    commitSha: { type: 'string' },
+    files: { type: 'array', items: { type: 'string' } },
     summary: { type: 'string' },
     questions: { type: 'array', items: { type: 'string' } },
   },
@@ -75,15 +76,6 @@ const GATE_SCHEMA = {
   required: ['gate', 'blocking', 'findings'],
 }
 
-const PR_SCHEMA = {
-  type: 'object',
-  properties: {
-    status: { type: 'string', enum: ['opened', 'failed'] },
-    prUrl: { type: 'string' },
-    error: { type: 'string' },
-  },
-  required: ['status'],
-}
 
 const input = typeof args === 'string' ? { request: args } : (args || {})
 const intent = DELIVER_INTENTS.has(input.intent) ? input.intent : 'quick_task'
@@ -134,10 +126,9 @@ ${intentMarker}`,
 }
 
 const branch = input.branch || (ticketId ? `${ticketId}-${branchSlug}` : `${intent.replace('_', '-')}/${branchSlug}`)
-// Gates and PR creation only need the diff, so they get this instead of the SDD.
-const deliveryContext = `branch: ${branch}
-${baseLine}
-TICKET_ID: ${ticketId || 'none'}`
+// Gates only need the diff, so they get this instead of the SDD.
+const diffContext = `branch: ${branch}
+diff_scope: working_tree (uncommitted + untracked changes vs HEAD)`
 
 const sharedContext = `intent: ${intent}
 TICKET_ID: ${ticketId || 'none'}
@@ -149,106 +140,91 @@ ${projectLine}
 SDD:
 ${sdd}`
 
-// ---- Implement + Verify loop ---------------------------------------------------
+// ---- Implement → Verify → Correct loop -----------------------------------------
 let blockingIssues = []
-let verification = null
-let commitSha = null
-let changeSummary = ''
+let files = []
+let summary = ''
+let report = ''
+let gates = []
+let passed = false
 
-for (let round = 0; round <= MAX_FIX_ROUNDS; round++) {
-  const fixing = blockingIssues.length > 0
-  phase('Implement')
+for (let round = 0; round <= MAX_FIX_ROUNDS && !passed; round++) {
+  const correcting = blockingIssues.length > 0
+  phase(correcting ? 'Correct' : 'Implement')
   const impl = await agent(
     `${sharedContext}
 
-${fixing
-    ? `blocking_issues from verify-task-agent (resolve ONLY these):\n${blockingIssues.map((b, i) => `${i + 1}. ${b}`).join('\n')}`
+${correcting
+    ? `blocking_issues (resolve ONLY these):\n${blockingIssues.map((b, i) => `${i + 1}. ${b}`).join('\n')}`
     : 'Implement the SDD. Check out the branch above first, creating it from the base branch if it does not exist.'}
+no_commit: true
+${NO_GIT_WRITES}
 ${NON_INTERACTIVE}
 ${intentMarker}`,
     {
       agentType: `${PLUGIN}:implement-task-agent`,
-      phase: 'Implement',
-      label: fixing ? `implement-task-agent (fix round ${round})` : 'implement-task-agent',
+      phase: correcting ? 'Correct' : 'Implement',
+      label: correcting ? `implement-task-agent (fix round ${round})` : 'implement-task-agent',
       schema: IMPLEMENT_SCHEMA,
     },
   )
   if (!impl) return { status: 'blocked', stage: 'implement', branch, reason: 'implement-task-agent did not return a result' }
   if (impl.status === 'needs_input') return { status: 'needs_input', stage: 'implement', branch, sdd, questions: impl.questions || [] }
-  if (impl.status !== 'committed') return { status: 'blocked', stage: 'implement', branch, reason: impl.summary || 'implementation failed' }
-  commitSha = impl.commitSha || commitSha
-  changeSummary = impl.summary || changeSummary
+  if (impl.status !== 'implemented') return { status: 'blocked', stage: 'implement', branch, reason: impl.summary || 'implementation failed' }
+  files = impl.files || files
+  summary = impl.summary || summary
 
   phase('Verify')
-  verification = await agent(
+  const verification = await agent(
     `${sharedContext}
+diff_scope: working_tree
 
-Verify the implementation on the branch above against the SDD using the verify-task skill.
+Verify the uncommitted changes against the SDD using the verify-task skill.
 Also report whether the diff touches UI files (routes, screens, views, pages, frontend components).
+${NO_GIT_WRITES}
 ${intentMarker}`,
     { agentType: `${PLUGIN}:verify-task-agent`, phase: 'Verify', label: `verify-task-agent (round ${round + 1})`, schema: VERIFY_SCHEMA },
   )
   if (!verification) return { status: 'blocked', stage: 'verify', branch, reason: 'verify-task-agent did not return a result' }
-  if (verification.verificationStatus === 'pass') break
+  report = verification.report || report
+  if (verification.verificationStatus !== 'pass') {
+    blockingIssues = verification.blockingIssues
+    log(`Verification failed with ${blockingIssues.length} blocking issue(s)`)
+    continue
+  }
 
-  blockingIssues = verification.blockingIssues
-  log(`Verification failed with ${blockingIssues.length} blocking issue(s)`)
-}
+  // code-review already ran inside verify-task, so only the gates it does not cover run here.
+  gates = [{ gate: 'security', skill: 'security-auditor' }]
+  if (verification.uiChangesDetected) gates.push({ gate: 'a11y', skill: 'a11y-auditor', args: 'at WCAG AA' })
+  const gateResults = await parallel(gates.map((g) => () =>
+    agent(
+      `${diffContext}
 
-// A PR must never be opened without a verify-task-agent PASS verdict.
-if (verification.verificationStatus !== 'pass') {
-  return { status: 'blocked', stage: 'verify', branch, commitSha, blockingIssues, report: verification.report }
-}
-
-// ---- Deliver -----------------------------------------------------------------
-// code-review already ran inside verify-task, so only the gates it does not cover run here.
-phase('Deliver')
-const gates = [
-  { gate: 'security', skill: 'security-auditor', args: `--base-branch <base_branch>` },
-]
-if (verification.uiChangesDetected) {
-  gates.push({ gate: 'a11y', skill: 'a11y-auditor', args: 'at WCAG AA, scoped to the UI files changed vs <base_branch>' })
-} else {
-  log('No UI changes detected; skipping a11y gate')
-}
-
-const gateResults = await parallel(gates.map((g) => () =>
-  agent(
-    `${deliveryContext}
-
-Run the ${PLUGIN}:${g.skill} skill on branch ${branch} ${g.args}, reviewing only the diff. Do not modify any files.
+Run the ${PLUGIN}:${g.skill} skill ${g.args || ''} on the uncommitted changes only. Do not modify any files.
 Set blocking=true only for findings that must be fixed before review.
+${NO_GIT_WRITES}
 ${intentMarker}`,
-    { phase: 'Deliver', label: `${g.gate} gate`, schema: GATE_SCHEMA },
-  ),
-))
-
-const failedGates = gates
-  .map((g, i) => gateResults[i] || { gate: g.gate, blocking: true, findings: ['gate agent did not return a result'] })
-  .filter((r) => r.blocking)
-if (failedGates.length) {
-  return { status: 'blocked', stage: 'deliver', branch, commitSha, failedGates }
+      { phase: 'Verify', label: `${g.gate} gate`, schema: GATE_SCHEMA },
+    ),
+  ))
+  const failedGates = gates
+    .map((g, i) => gateResults[i] || { gate: g.gate, blocking: true, findings: ['gate agent did not return a result'] })
+    .filter((r) => r.blocking)
+  blockingIssues = failedGates.flatMap((g) => g.findings.map((f) => `[${g.gate}] ${f}`))
+  passed = failedGates.length === 0
+  if (!passed) log(`Gates failed: ${failedGates.map((g) => g.gate).join(', ')}`)
 }
 
-const pr = await agent(
-  `${deliveryContext}
-change summary: ${changeSummary || 'derive it from the diff'}
+if (!passed) return { status: 'blocked', stage: 'verify', branch, blockingIssues, report }
 
-All quality gates passed (verify-task, ${gates.map((g) => g.gate).join(', ')}).
-Push the branch and run the ${PLUGIN}:create-pr skill with --base <base_branch>${ticketId ? ` --ticket-id ${ticketId}` : ''} --auto.
-${intentMarker}`,
-  { phase: 'Deliver', label: 'create-pr', schema: PR_SCHEMA },
-)
-if (!pr || pr.status !== 'opened') {
-  return { status: 'blocked', stage: 'deliver', branch, commitSha, reason: (pr && pr.error) || 'create-pr failed' }
-}
-
+// Done: the user reviews, commits and opens the PR with the project's own tooling.
 return {
-  status: 'delivered',
+  status: 'done',
   intent,
   branch,
-  commitSha,
   ticketId,
-  prUrl: pr.prUrl,
+  files,
+  summary,
+  report,
   checksRun: ['verify-task', 'code-review', ...gates.map((g) => g.gate)],
 }

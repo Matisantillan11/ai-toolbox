@@ -1,0 +1,4 @@
+interface:
+  display_name: "Orchestrate"
+  short_description: "Plan, implement, verify and correct a task, ending at an uncommitted verified diff"
+  default_prompt: "Use $orchestrate to deliver this task."

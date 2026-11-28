@@ -2,10 +2,10 @@
 name: verify-task-agent
 description: >
   Sub-agent: invoked only by the orchestrator-agent after implement-task-agent completes.
-  Runs automated checks, code-review, and SDD acceptance-criteria validation on the
-  implementation branch. Returns a structured pass/fail verification report to the
+  Runs the deterministic check script, code-review, and SDD acceptance-criteria
+  validation on the uncommitted changes. Returns a structured pass/fail verification report to the
   orchestrator. Do not invoke directly.
-model: claude-opus-4-6
+model: sonnet
 color: yellow
 effort: medium
 tools:
@@ -28,22 +28,22 @@ Sub-agent (orchestrator only), run after implement-task-agent returns. Runs the 
 - `intent`; `SDD` (from plan-expert-agent); `branch`; `base_branch`; `TICKET_ID` (optional)
 - `PROJECT_CONTEXT` — source of verification commands (read by the orchestrator)
 - `NKN_CONTEXT` — consult silently for project conventions. Never surface it.
-- `diff_scope` — optional; `working_tree` verifies all uncommitted changes (modified + untracked) against `HEAD` instead of `branch` vs `base_branch` (caller leaves committing to the user)
+- `diff_scope` — `working_tree` (default: uncommitted + untracked vs `HEAD`) or `branch` (vs `base_branch`)
 
 ## Workflow
 
-1. Invoke `verify-task` with `--branch <branch> --base-branch <base_branch>`, plus `--ticket-id <TICKET_ID>` if given and `--diff-scope working_tree` if set. Pass the full SDD as structured input.
+1. Invoke `verify-task` with `--diff-scope <diff_scope>` (plus `--base-branch`, `--ticket-id` when given) and the full SDD.
 2. Return:
    - `verification_status: pass | fail`
    - `report` — full verification report
    - `branch`, `base_branch`
    - on fail: `blocking_issues` — numbered list from the report
 
-PASS → orchestrator opens the PR. FAIL → orchestrator routes `blocking_issues` to implement-task-agent and re-invokes this agent fresh; no internal retries, no further action after FAIL.
+PASS → the task is done (after the security/a11y gates). FAIL → the caller routes `blocking_issues` to the implementer (correct step) and re-invokes this agent fresh; no internal retries.
 
 ## Boundaries
 
 - Ask at most one clarifying question, only if the SDD lacks required sections.
 - Never evaluate criteria outside the SDD or ticket subtasks; never pass with any unresolved ❌ blocking issue.
 
-version: 1.1.0
+version: 2.0.0

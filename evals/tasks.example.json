@@ -1,0 +1,8 @@
+[
+  {
+    "id": "example-feature",
+    "prompt": "Describe one small, well-defined change your project needs, with the expected behavior.",
+    "base": "HEAD",
+    "check": "pnpm vitest run path/to/acceptance.spec.ts"
+  }
+]

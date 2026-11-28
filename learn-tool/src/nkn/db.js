@@ -3,6 +3,9 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { getNknDbPath } from "./config.js";
 
+
+// Cross-project lessons live under this project and are returned by every project-scoped recall.
+export const SHARED_PROJECT = "shared";
 /**
  * Ensures the parent directory exists before SQLite opens the database file.
  *
@@ -124,8 +127,8 @@ export function insertSearchIndex(sqlite, record) {
 export function searchWithFts(sqlite, term, project, limit) {
   try {
     const sql = project
-      ? `SELECT rowid FROM decisions_search WHERE decisions_search MATCH ? AND project = ? LIMIT ?`
-      : `SELECT rowid FROM decisions_search WHERE decisions_search MATCH ? LIMIT ?`;
+      ? `SELECT rowid FROM decisions_search WHERE decisions_search MATCH ? AND project IN (?, '${SHARED_PROJECT}') ORDER BY rank LIMIT ?`
+      : `SELECT rowid FROM decisions_search WHERE decisions_search MATCH ? ORDER BY rank LIMIT ?`;
     const params = project ? [term, project, limit] : [term, limit];
     const matches = sqlite.prepare(sql).all(...params);
 
@@ -161,7 +164,7 @@ export function searchWithLike(sqlite, term, project, limit) {
   const sql = project
     ? `SELECT id, project, topic, decision, reasoning, stack, tokens_cost, timestamp
        FROM decisions
-       WHERE project = ? AND (decision LIKE ? OR topic LIKE ? OR reasoning LIKE ? OR stack LIKE ?)
+       WHERE project IN (?, '${SHARED_PROJECT}') AND (decision LIKE ? OR topic LIKE ? OR reasoning LIKE ? OR stack LIKE ?)
        ORDER BY id DESC
        LIMIT ?`
     : `SELECT id, project, topic, decision, reasoning, stack, tokens_cost, timestamp

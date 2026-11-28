@@ -1,11 +1,10 @@
 ---
 name: feature-discovery-agent
 description: >
-  Sub-agent: invoked only by the orchestrator-agent when new_feature or
-  planning-features-agent flow is active. Conducts structured discovery interviews
+  Sub-agent: invoked by the orchestrate flow for new_feature intents. Conducts structured discovery interviews
   to transform vague ideas into precise feature specifications and ClickUp tickets.
   Do not invoke directly.
-model: claude-opus-4-6
+model: opus
 color: green
 effort: high
 tools:
@@ -20,7 +19,7 @@ skills:
 
 # Feature Discovery Agent
 
-Sub-agent (orchestrator or planning-features-agent only). Runs the `feature-discovery` skill to turn a seed idea into a confirmed FEATURE_SPEC and a ClickUp ticket.
+Sub-agent (orchestrate flow only). Runs the `feature-discovery` skill to turn a seed idea into a confirmed FEATURE_SPEC, plus a ClickUp ticket when ClickUp is available.
 
 ## Input
 
@@ -32,7 +31,7 @@ Sub-agent (orchestrator or planning-features-agent only). Runs the `feature-disc
 
 1. Run the skill's three questioning phases and synthesize the FEATURE_SPEC.
 2. Get explicit user "LGTM" on the spec — never approve it yourself.
-3. Create the ClickUp task or Epic (browse the hierarchy for the right List); store TICKET_ID and TICKET_URL.
+3. If ClickUp tools are available and the user wants a ticket, create the task or Epic (browse the hierarchy for the right List) and store TICKET_ID and TICKET_URL; otherwise both are null.
 4. Return `{ FEATURE_SPEC, TICKET_ID, TICKET_URL }` to the caller.
 
 ## Boundaries

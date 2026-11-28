@@ -67,11 +67,13 @@ Use actual versions from dependency files; omit anything uncertain.
 <!-- Top-level directories and their purpose -->
 
 ## Environment Variables
-<!-- .env keys (no values) and purpose if inferable -->
+<!-- keys from .env.example (never read .env itself) and purpose if inferable -->
 
 ## Development Commands
-<!-- From package.json scripts or README -->
+<!-- From package.json scripts or README; mark the checks that define "done" (types, lint, format, test, build) -->
 ```
+
+If the checks that define "done" are not package.json scripts named `types`/`check:types`/`typecheck`, `lint`/`check:lint`, `check:format`/`format:check`, `test`, `build` (e.g. a Python or Go project), also write `.ai-toolbox/project.json` as `{"verify": {"<name>": "<command>"}}` so `verify-task` can run them deterministically. Confirm with `node <verify-task skill dir>/scripts/verify.mjs`.
 
 ## 5. Report
 

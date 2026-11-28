@@ -65,73 +65,63 @@ test("every phase() title is declared in meta.phases", () => {
   }
 })
 
-test("deliver-task runs plan → implement → verify → gates → PR on the happy path", async () => {
-  const workflow = loadWorkflow("deliver-task")
-  const { result, calls } = await execute(workflow, { request: "add a health endpoint", intent: "refactor" }, ({ opts }) => {
-    if (opts.label === "plan-expert-agent") return { status: "ok", sdd: "SDD body", subtasks: [{ id: "1", title: "x" }], branchSlug: "health" }
-    if (opts.label === "implement-task-agent") return { status: "committed", commitSha: "abc" }
-    if (opts.label.startsWith("verify-task-agent")) return { verificationStatus: "pass", blockingIssues: [], uiChangesDetected: false }
-    if (opts.label === "security gate") return { gate: "security", blocking: false, findings: [] }
-    if (opts.label === "create-pr") return { status: "opened", prUrl: "https://example/pr/1" }
-    throw new Error(`unexpected agent ${opts.label}`)
-  })
+const deliverResponder = (overrides = {}) => ({ opts }) => {
+  if (overrides[opts.label]) return overrides[opts.label]()
+  if (opts.label === "plan-expert-agent") return { status: "ok", sdd: "SDD body", subtasks: [{ id: "1", title: "x" }], branchSlug: "health" }
+  if (opts.label.startsWith("implement-task-agent")) return { status: "implemented", files: ["a.ts"], summary: "added endpoint" }
+  if (opts.label.startsWith("verify-task-agent")) return { verificationStatus: "pass", blockingIssues: [], uiChangesDetected: false, report: "R" }
+  if (opts.label.endsWith("gate")) return { gate: opts.label, blocking: false, findings: [] }
+  throw new Error(`unexpected agent ${opts.label}`)
+}
 
-  assert.equal(result.status, "delivered")
+test("deliver-task runs plan → implement → verify → gates and ends done, uncommitted", async () => {
+  const workflow = loadWorkflow("deliver-task")
+  const { result, calls } = await execute(workflow, { request: "add a health endpoint", intent: "refactor" }, deliverResponder())
+
+  assert.equal(result.status, "done")
   assert.equal(result.intent, "refactor")
+  assert.deepEqual(result.files, ["a.ts"])
   for (const call of calls) assert.match(call.prompt, /^\[ai-toolbox\] intent=refactor$/m)
   assert.equal(result.branch, "refactor/health")
-  assert.deepEqual(labelsOf(calls), ["plan-expert-agent", "implement-task-agent", "verify-task-agent (round 1)", "security gate", "create-pr"])
+  assert.deepEqual(labelsOf(calls), ["plan-expert-agent", "implement-task-agent", "verify-task-agent (round 1)", "security gate"])
   assert.equal(calls[0].opts.agentType, "ai-toolbox:plan-expert-agent")
   assert.match(calls[1].prompt, /SDD body/)
+  assert.match(calls[1].prompt, /no_commit: true/)
+  assert.match(calls[2].prompt, /diff_scope: working_tree/)
 })
 
 test("deliver-task skips planning when an SDD is supplied and runs a11y for UI diffs", async () => {
   const workflow = loadWorkflow("deliver-task")
-  const { result, calls } = await execute(workflow, { sdd: "given SDD", intent: "implementation", ticketId: "CU-1", branch: "CU-1-x" }, ({ opts }) => {
-    if (opts.label === "implement-task-agent") return { status: "committed" }
-    if (opts.label.startsWith("verify-task-agent")) return { verificationStatus: "pass", blockingIssues: [], uiChangesDetected: true }
-    if (opts.label.endsWith("gate")) return { gate: opts.label, blocking: false, findings: [] }
-    if (opts.label === "create-pr") return { status: "opened", prUrl: "u" }
-    throw new Error(`unexpected agent ${opts.label}`)
-  })
-
-  assert.equal(result.status, "delivered")
+  const { result, calls } = await execute(workflow, { sdd: "given SDD", intent: "implementation", ticketId: "CU-1", branch: "CU-1-x" }, deliverResponder({
+    "verify-task-agent (round 1)": () => ({ verificationStatus: "pass", blockingIssues: [], uiChangesDetected: true }),
+  }))
+  assert.equal(result.status, "done")
   assert.ok(!labelsOf(calls).includes("plan-expert-agent"))
   assert.ok(labelsOf(calls).includes("a11y gate"))
-  assert.match(calls.at(-1).prompt, /--ticket-id CU-1/)
 })
 
-test("deliver-task feeds blocking issues back to implement and never opens a PR without PASS", async () => {
+test("deliver-task feeds verify failures back as corrections and caps the rounds", async () => {
   const workflow = loadWorkflow("deliver-task")
-  const { result, calls } = await execute(workflow, { sdd: "s", branch: "b" }, ({ opts }) => {
-    if (opts.label.startsWith("implement-task-agent")) return { status: "committed" }
-    if (opts.label.startsWith("verify-task-agent")) return { verificationStatus: "fail", blockingIssues: ["lint fails"], uiChangesDetected: false }
-    throw new Error(`unexpected agent ${opts.label}`)
-  })
-
+  const { result, calls } = await execute(workflow, { sdd: "s", branch: "b" }, deliverResponder({
+    ...Object.fromEntries([1, 2, 3, 4].map((n) => [`verify-task-agent (round ${n})`, () => ({ verificationStatus: "fail", blockingIssues: ["lint fails"], uiChangesDetected: false })])),
+  }))
   assert.equal(result.status, "blocked")
   assert.equal(result.stage, "verify")
-  assert.ok(!labelsOf(calls).includes("create-pr"))
   assert.equal(calls.filter((c) => c.opts.label.startsWith("verify-task-agent")).length, 4)
+  assert.equal(calls[2].opts.phase, "Correct")
   assert.match(calls[2].prompt, /1\. lint fails/)
 })
 
-test("deliver-task recovers when a fix round passes verification", async () => {
+test("deliver-task loops blocking gate findings back as corrections", async () => {
   const workflow = loadWorkflow("deliver-task")
-  let verifyCount = 0
-  const { result } = await execute(workflow, { sdd: "s", branch: "b" }, ({ opts }) => {
-    if (opts.label.startsWith("implement-task-agent")) return { status: "committed" }
-    if (opts.label.startsWith("verify-task-agent")) {
-      verifyCount += 1
-      return verifyCount === 1
-        ? { verificationStatus: "fail", blockingIssues: ["test x"], uiChangesDetected: false }
-        : { verificationStatus: "pass", blockingIssues: [], uiChangesDetected: false }
-    }
-    if (opts.label.endsWith("gate")) return { gate: "security", blocking: false, findings: [] }
-    if (opts.label === "create-pr") return { status: "opened", prUrl: "u" }
-    throw new Error(`unexpected agent ${opts.label}`)
-  })
-  assert.equal(result.status, "delivered")
+  let securityRuns = 0
+  const { result, calls } = await execute(workflow, { sdd: "s", branch: "b" }, deliverResponder({
+    "security gate": () => (++securityRuns === 1
+      ? { gate: "security", blocking: true, findings: ["SQL injection in a.ts:3"] }
+      : { gate: "security", blocking: false, findings: [] }),
+  }))
+  assert.equal(result.status, "done")
+  assert.match(calls.find((c) => c.opts.label === "implement-task-agent (fix round 1)").prompt, /1\. \[security\] SQL injection in a.ts:3/)
 })
 
 test("deliver-task returns needs_input instead of asking the user", async () => {
@@ -141,52 +131,33 @@ test("deliver-task returns needs_input instead of asking the user", async () => 
   assert.match(calls[0].prompt, /Do NOT call AskUserQuestion/)
 })
 
-test("deliver-task blocks the PR when a gate fails", async () => {
+test("deliver-task keeps the SDD out of gate prompts", async () => {
   const workflow = loadWorkflow("deliver-task")
-  const { result, calls } = await execute(workflow, { sdd: "s", branch: "b" }, ({ opts }) => {
-    if (opts.label.startsWith("implement-task-agent")) return { status: "committed" }
-    if (opts.label.startsWith("verify-task-agent")) return { verificationStatus: "pass", blockingIssues: [], uiChangesDetected: false }
-    if (opts.label === "security gate") return { gate: "security", blocking: true, findings: ["SQL injection"] }
-    throw new Error(`unexpected agent ${opts.label}`)
-  })
-  assert.equal(result.status, "blocked")
-  assert.equal(result.stage, "deliver")
-  assert.ok(!labelsOf(calls).includes("create-pr"))
-})
-
-test("deliver-task keeps the SDD out of gate and PR prompts", async () => {
-  const workflow = loadWorkflow("deliver-task")
-  const { calls } = await execute(workflow, { sdd: "SECRET-SDD-BODY", branch: "b" }, ({ opts }) => {
-    if (opts.label.startsWith("implement-task-agent")) return { status: "committed", summary: "added endpoint" }
-    if (opts.label.startsWith("verify-task-agent")) return { verificationStatus: "pass", blockingIssues: [], uiChangesDetected: true }
-    if (opts.label.endsWith("gate")) return { gate: opts.label, blocking: false, findings: [] }
-    if (opts.label === "create-pr") return { status: "opened", prUrl: "u" }
-    throw new Error(`unexpected agent ${opts.label}`)
-  })
-  for (const call of calls.filter((c) => c.opts.phase === "Deliver")) {
+  const { calls } = await execute(workflow, { sdd: "SECRET-SDD-BODY", branch: "b" }, deliverResponder({
+    "verify-task-agent (round 1)": () => ({ verificationStatus: "pass", blockingIssues: [], uiChangesDetected: true }),
+  }))
+  for (const call of calls.filter((c) => c.opts.label.endsWith("gate"))) {
     assert.doesNotMatch(call.prompt, /SECRET-SDD-BODY/, `${call.opts.label} should not receive the SDD`)
     assert.match(call.prompt, /branch: b/)
   }
-  assert.match(calls.at(-1).prompt, /change summary: added endpoint/)
 })
 
 const bugResponder = (overrides = {}) => ({ opts }) => {
   if (overrides[opts.label]) return overrides[opts.label]()
   if (opts.label === "bug-fix-agent (reproduce)") return { status: "reproduced", testFiles: ["a.test.ts"], failingCommand: "pnpm test a", rootCause: "off by one in a.ts:10", branchSlug: "off-by-one" }
-  if (opts.label.startsWith("bug-fix-agent (fix")) return { status: "committed", commitSha: "f1x", summary: "clamp index" }
+  if (opts.label.startsWith("bug-fix-agent (fix")) return { status: "fixed", files: ["a.ts"], summary: "clamp index" }
   if (opts.label.startsWith("verify-task-agent")) return { verificationStatus: "pass", blockingIssues: [], uiChangesDetected: false }
   if (opts.label.endsWith("gate")) return { gate: "security", blocking: false, findings: [] }
-  if (opts.label === "create-pr") return { status: "opened", prUrl: "https://example/pr/2" }
   throw new Error(`unexpected agent ${opts.label}`)
 }
 
-test("bug-fix runs reproduce → fix → verify → gates → PR", async () => {
+test("bug-fix runs reproduce → fix → verify → gates and ends done, uncommitted", async () => {
   const workflow = loadWorkflow("bug-fix")
   const { result, calls } = await execute(workflow, "list crashes on empty page", bugResponder())
-  assert.equal(result.status, "delivered")
+  assert.equal(result.status, "done")
   assert.equal(result.branch, "fix/off-by-one")
   for (const call of calls) assert.match(call.prompt, /^\[ai-toolbox\] intent=bug_fix$/m)
-  assert.deepEqual(labelsOf(calls), ["bug-fix-agent (reproduce)", "bug-fix-agent (fix)", "verify-task-agent (round 1)", "security gate", "create-pr"])
+  assert.deepEqual(labelsOf(calls), ["bug-fix-agent (reproduce)", "bug-fix-agent (fix)", "verify-task-agent (round 1)", "security gate"])
   assert.equal(calls[0].opts.agentType, "ai-toolbox:bug-fix-agent")
   assert.match(calls[1].prompt, /mode: fix[\s\S]*root cause: off by one in a.ts:10/)
   assert.match(calls[2].prompt, /System-Level Acceptance Criteria[\s\S]*pnpm test a/)
@@ -212,7 +183,6 @@ test("bug-fix loops verify failures back to the fix hop and caps the rounds", as
   })
   assert.equal(result.status, "blocked")
   assert.equal(result.stage, "verify")
-  assert.ok(!labelsOf(calls).includes("create-pr"))
   assert.equal(calls.filter((c) => c.opts.label.startsWith("bug-fix-agent (fix")).length, 4)
   assert.match(calls.find((c) => c.opts.label === "bug-fix-agent (fix round 1)").prompt, /1\. regression in b.test.ts/)
 })
@@ -222,6 +192,18 @@ test("bug-fix asks for input when nothing describes the bug", async () => {
   const { result, calls } = await execute(workflow, {}, () => { throw new Error("no agents expected") })
   assert.equal(result.status, "needs_input")
   assert.equal(calls.length, 0)
+})
+
+test("no workflow commits, pushes or opens a PR", async () => {
+  for (const name of ["deliver-task", "bug-fix", "design-system"]) {
+    const source = readFileSync(repoPath(`workflows/${name}.js`), "utf-8")
+    assert.doesNotMatch(source, /create-pr|commitSha|status: 'delivered'/, `${name} still delivers via git`)
+  }
+  const deliver = await execute(loadWorkflow("deliver-task"), { request: "x" }, deliverResponder())
+  const bug = await execute(loadWorkflow("bug-fix"), "bug", bugResponder())
+  for (const call of [...deliver.calls, ...bug.calls].filter((c) => c.opts.label !== "plan-expert-agent")) {
+    assert.match(call.prompt, /Do not commit, push, stage, or open a PR/, `${call.opts.label} lacks the no-git-writes rule`)
+  }
 })
 
 // ---- design-system -------------------------------------------------------------

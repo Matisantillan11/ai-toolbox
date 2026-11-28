@@ -134,7 +134,7 @@ export function createNknService({ dbPath } = {}) {
    * @param {{term?: string, project?: string, limit?: number}} input Recall query.
    * @returns {{ok: boolean, status?: "success" | "no_results", results?: Array<object>, error?: string}} Recall result.
    */
-  function recall({ term, project, limit = 10 }) {
+  function recall({ term, project, limit = 5 }) {
     if (!term) {
       return {
         ok: false,

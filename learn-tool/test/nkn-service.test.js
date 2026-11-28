@@ -139,3 +139,19 @@ test("delete removes an existing learning", () => {
     service.close();
   }
 });
+
+test("project recall also returns shared cross-project lessons", () => {
+  const service = createNknService({ dbPath: createTempDbPath() });
+
+  try {
+    service.learn({ project: "project-a", topic: "Auth", decision: "Use passkeys" });
+    service.learn({ project: "shared", topic: "Auth", decision: "Use short-lived tokens everywhere" });
+    service.learn({ project: "project-b", topic: "Auth", decision: "Use magic links" });
+
+    const projects = service.recall({ term: "Use", project: "project-a" }).results.map((r) => r.project).sort();
+
+    assert.deepEqual(projects, ["project-a", "shared"]);
+  } finally {
+    service.close();
+  }
+});

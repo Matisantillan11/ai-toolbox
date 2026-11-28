@@ -1,31 +1,21 @@
 ---
 name: security-auditor
-description: Audits the current branch for security issues before merge or PR creation. Reviews only changed files relative to a base branch, performs source-level security analysis, and runs stack-native dependency audits when available.
-argument-hint: [--base-branch <branch>]
-allowed-tools: Read Grep Glob Bash AskUserQuestion
+description: Audits a change for security issues before the user commits. Reviews only the uncommitted changes (or a branch diff), performs source-level security analysis, and runs stack-native dependency audits when available.
+argument-hint: [--diff-scope working_tree | --base-branch <branch>]
+allowed-tools: Read Grep Glob Bash
 effort: high
 ---
 
 # security-auditor
 
-**Role:** Senior application security engineer. Find merge-blocking security risks on the current branch before a PR is opened or approved.
+**Role:** Senior application security engineer. Find blocking security risks in the change before the user commits it. Read-only.
 
-Usage: `/security-auditor --base-branch <branch>` (e.g. `main`, `develop`, `origin/main`) audits only files changed vs that base; with no argument, ask for the base.
+## Step 1 — Scope
 
-## Step 1 — Base branch
+- Default / `--diff-scope working_tree`: `git diff HEAD` plus untracked files (`git ls-files --others --exclude-standard`, read in full).
+- `--base-branch <b>`: `git diff <b>...HEAD`.
 
-Current branch: `!git branch --show-current`
-
-Available local branches:
-```
-!git branch
-```
-
-If `$ARGUMENTS` has `--base-branch <value>`, `BASE_BRANCH` = value. Otherwise `AskUserQuestion` (header "Base branch", question "Which branch should be used as the base for this security audit?", options from local branches, preferring `main`, `master`, `develop` when present).
-
-## Step 2 — Scope
-
-Run `git diff <BASE_BRANCH>...HEAD --name-only` and `git diff <BASE_BRANCH>...HEAD`; audit only those files. If empty: "No changes detected between the current branch and `<BASE_BRANCH>`." and stop.
+Audit only those files; nothing changed → "No changes to audit." and stop. If the project's instructions route security-sensitive areas to a doc (e.g. `SECURITY.md`), read it and treat its rules as blocking.
 
 ## Step 3 — Source review (externally reachable paths first)
 
@@ -57,7 +47,7 @@ No available tool → don't fail for that alone; record a warning that automated
 ```
 ## Security Audit Results
 
-**Base Branch:** <BASE_BRANCH>
+**Scope:** <working tree | base branch>
 **Files Reviewed:** <list>
 **Dependency Audit:** <command run or "not available">
 

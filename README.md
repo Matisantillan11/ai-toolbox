@@ -13,8 +13,9 @@ Skills are reusable workflows invoked with a `/` command directly in Claude Code
 | Skill | Command | What it does |
 |---|---|---|
 | **init-project** | `/init-project` | Scans the codebase and generates an `AGENTS.md` with the detected stack, structure, and dev commands. Run this first on any new project. |
-| **code-review** | `/code-review` | Two-phase code review: fast pre-commit checks (spec compliance, type safety, security) followed by a deep SOLID / KISS / DRY structural audit. |
-| **security-auditor** | `/security-auditor` | Reviews the branch diff for security flaws and runs stack-native dependency audits when available before merge or PR creation. |
+| **orchestrate** | `/orchestrate` | Entry point for code-change work: classifies the request, loads project context and NKN memory once, and drives plan → implement → verify → correct → done, ending at an uncommitted, verified diff. |
+| **code-review** | `/code-review` | Read-only review against the project's own rules first (non-negotiables, Definition of Done), then correctness and structure. |
+| **security-auditor** | `/security-auditor` | Reviews the uncommitted diff (or a branch diff) for security flaws and runs stack-native dependency audits when available. |
 | **a11y-auditor** | `/a11y-auditor` | Audits code or components for accessibility barriers against WCAG 2.2 (A, AA, AAA). Auto-detects web vs. mobile stack. |
 | **feature-discovery** | `/feature-discovery` | Acts as a functional analyst to gather all feature requirements through structured questioning. Outputs a comprehensive spec and optionally creates a ClickUp ticket. |
 | **plan-expert** | `/plan-expert` | Takes a ClickUp ticket or a free-form description and breaks it into detailed, ordered subtasks using a structured 8-section template. Creates subtasks on the ClickUp ticket or as a local task list. |
@@ -22,51 +23,45 @@ Skills are reusable workflows invoked with a `/` command directly in Claude Code
 | **design-system-docs** | `/design-system-docs` | Audits Storybook against a fixed baseline (Storybook 10, addon-docs/a11y/vitest, Chromatic, Vitest browser project, CSF3 co-located stories with `AllVariants` + `play` tests, Foundations MDX mirroring `DESIGN.md`) and outputs a scored, file-level gap report — or an exact setup plan when Storybook is absent. |
 | **component-scout** | `/component-scout` | Reads `DESIGN.md` and the Storybook docs, inventories every UI component and POC, classifies the request as component / poc / detect, maps each need to reuse / extend / new, recommends a composition pattern when it helps, and returns a reuse report or an implementation proposal. Read-only. |
 | **design-system-setup** | `/design-system-setup` | End-to-end design system setup. Runs `design-expert` → `design-system-docs` → `plan-expert` in sequence to document the design system, audit or plan Storybook, and create all execution tasks in ClickUp or locally. |
-| **planning-features** | `/planning-features` | End-to-end feature planning. Runs `feature-discovery` then `plan-expert` back to back — gathers requirements, creates a ClickUp ticket, and breaks it into an execution plan. |
-| **create-pr** | `/create-pr` | Creates a GitHub PR with a fully auto-populated standardized template. Infers base branch, derives description from the diff, detects shared code impact, tags stakeholders from CODEOWNERS, and builds a concrete test plan. Designed to run without human input when called by an agent. |
-| **implement-task** | `/implement-task` | Implements a task end-to-end. Given a ClickUp ticket ID or description, reads project context, plans at the file level, writes the code, runs automated checks + `code-review`, applies fixes, commits, and opens a PR via `create-pr`. |
+| **implement-task** | `/implement-task` | Implements an SDD from plan-expert (or resolves verification `blocking_issues`) as production code with tests, left uncommitted. |
+| **verify-task** | `/verify-task` | Final gate: runs the project's checks through `scripts/verify.mjs` (verdict from exit codes), then code-review and the SDD acceptance criteria. |
 
 ### Agents
 
-Agents follow an **orchestrator → sub-agent** architecture in Claude Code. The `orchestrator-agent` is the only agent Claude auto-selects — it analyzes every user request and routes to the correct specialist sub-agent.
+The `orchestrate` skill runs in the session you talk to and delegates to these sub-agents (Claude Code subagents cannot spawn subagents, so orchestration never runs inside one). In OpenCode, `orchestrator-agent` is the primary agent and simply runs the `orchestrate` skill.
 
-In OpenCode, the same agents are installed as optional agents without pinning them to a specific model. Skills are also installed separately, so the user can choose the most suitable agent or skill for the job instead of inheriting Claude's auto-routing behavior.
+| Agent | Model | Activated when |
+|---|---|---|
+| **feature-discovery-agent** | opus | `new_feature` — structured requirement interview → FEATURE_SPEC (+ ClickUp ticket when available). |
+| **plan-expert-agent** | opus | `quick_task`, `refactor`, `implementation` without an SDD, or after discovery — produces the SDD. |
+| **implement-task-agent** | sonnet | implement and correct steps — writes code + tests, uncommitted. |
+| **bug-fix-agent** | opus | `bug_fix` — reproduces with a failing test, finds the root cause, applies the smallest fix, uncommitted. |
+| **verify-task-agent** | sonnet | verify step — deterministic checks + code-review + acceptance criteria. |
+| **design-system-setup-agent** | sonnet | `design_system` — design-expert → design-system-docs → plan-expert. |
+| **component-scout-agent** | sonnet | `design_component` first hop — reuse report or proposal. |
+| **orchestrator-agent** | inherit | OpenCode primary agent only. |
 
-### Orchestrator (default)
+> **How to use:** describe the change in natural language; the orchestrate skill routes it. Runs end at an uncommitted, verified diff — you review, commit, and open the PR with the project's own tooling.
 
-| Agent | Role |
-|---|---|
-| **orchestrator-agent** | **Default entry point.** Handles any user request by classifying intent, recalling NKN context through MCP, and routing to the right sub-agent. Always runs first; always responds last. |
+### Guardrails and verification (all runtimes)
 
-### Sub-agents (invoked by orchestrator only)
-
-| Agent | Activated when |
-|---|---|
-| **planning-features-agent** | `new_feature` intent — coordinates discovery + planning end-to-end. |
-| **feature-discovery-agent** | Called by `planning-features-agent` — structured requirement interviews → FEATURE_SPEC + ClickUp ticket. |
-| **plan-expert-agent** | `quick_task`, `refactor`, or after discovery — decomposes specs into 8-section subtasks. |
-| **implement-task-agent** | `implementation` intent or after planning — writes code, runs review, commits, opens PR. |
-| **bug-fix-agent** | `bug_fix` intent — reproduces the bug with a failing test, finds the root cause, and commits the smallest fix. |
-| **design-system-setup-agent** | `design_system` intent — design-expert → design-system-docs → plan-expert pipeline. |
-| **component-scout-agent** | `design_component` intent, first hop — runs `component-scout` and returns a reuse report or a proposal for approval. |
-| **pr-creator-agent** | `create_pr` intent — runs code review, a dedicated security gate, conditional a11y audit for UI diffs, then opens the PR. |
-| **general-execution-agent** | `unknown` intent — fallback executor for tasks with no dedicated specialist, driven by a structured delegation brief from the orchestrator. |
-
-> **How to use:** Just describe what you want in natural language. The orchestrator routes automatically. Use `/` skills for direct, one-off invocations when you know exactly which step to run.
+- **Guard** (`hooks/guard-core.mjs`): blocks git history writes (`commit`, `push`, `reset --hard`, `clean -f`, `rebase`, `merge`, `branch -D`, `stash drop`), `gh pr create|merge`, reading or editing `.env*` files (except `.env.example`), and `rm -r` outside the working directory. Wired as a PreToolUse hook for Claude Code and Codex (`hooks/guard.mjs`) and as an OpenCode plugin (`opencode-plugin/guard-plugin.mjs`). Antigravity has no tool hooks — rely on its own approval settings there. Disable with `AI_TOOLBOX_GUARD=off`.
+- **Verify** (`skills/verify-task/scripts/verify.mjs`): runs the project's checks and derives PASS/FAIL from exit codes. Checks come from `.ai-toolbox/project.json` (`{"verify": {"<name>": "<command>"}}`) or, for Node projects, the `types`/`lint`/`format`/`test`/`build` package.json scripts. No checks found = unconfigured, never a pass.
+- **Evals** (`evals/run.mjs`): runs reference tasks through `claude`, `codex` or `opencode` in throwaway worktrees and scores each with verify plus the task's own acceptance check. See `evals/tasks.example.json`.
 
 ### Workflows (Claude Code only)
 
-Claude Code can also run the delivery routes as [workflows](https://code.claude.com/docs/en/workflows.md): deterministic scripts that call the same agents and skills, but run independent gates in parallel and loop verification failures back automatically. Each step runs in a fresh subagent that receives only what it needs. For example, the security and a11y gates get the branch and diff, not the SDD. Workflows ship in `workflows/` and the plugin exposes them as namespaced slash commands. To open a PR for an existing branch, use the `create_pr` route or the `/create-pr` skill directly.
+Claude Code can also run the delivery routes as [workflows](https://code.claude.com/docs/en/workflows.md): deterministic scripts that call the same agents and skills, but run independent gates in parallel and loop verification failures back automatically. Each step runs in a fresh subagent that receives only what it needs. For example, the security and a11y gates get the diff, not the SDD. Workflows ship in `workflows/` and the plugin exposes them as namespaced slash commands. No workflow commits, pushes or opens a PR.
 
 | Workflow | Command | Replaces route | Flow |
 |---|---|---|---|
-| **bug-fix** | `/ai-toolbox:bug-fix` | `bug_fix` | bug-fix-agent reproduce → bug-fix-agent fix ⇄ verify-task-agent (up to 3 fix rounds) → security + a11y gates in parallel → create-pr |
+| **bug-fix** | `/ai-toolbox:bug-fix` | `bug_fix` | bug-fix-agent reproduce → fix → verify-task-agent → security + a11y gates in parallel → correct (any blocking finding, up to 3 rounds) → done (uncommitted) |
 | **design-system** | `/ai-toolbox:design-system` (default for the route) | `design_component` | component-scout-agent → user approves the proposal → implement-task-agent (no commit) ⇄ verify-task-agent (working tree, up to 3 fix rounds) → a11y gate → review summary. Never commits, pushes or opens a PR. Component mode builds in the UI directory (`UI/<Name>` stories); POC mode builds in `_pocs/<name>/` (`POCs/<Name>` stories) and never enters the design system; detect mode only reports. |
-| **deliver-task** | `/ai-toolbox:deliver-task` | `quick_task`, `implementation`, `refactor` | plan-expert-agent → implement-task-agent ⇄ verify-task-agent (up to 3 fix rounds) → security + a11y gates in parallel → create-pr |
+| **deliver-task** | `/ai-toolbox:deliver-task` | `quick_task`, `implementation`, `refactor` | plan-expert-agent → implement-task-agent → verify-task-agent → security + a11y gates in parallel → correct (any blocking finding, up to 3 rounds) → done (uncommitted) |
 
 This is a **hybrid** setup. Agents and skills stay the portable source of truth. Codex, OpenCode, and Antigravity do not support workflows, and their installers never copy `workflows/`; there the orchestrator runs the same hops sequentially. Workflow agents cannot ask questions mid-run: when a decision is missing they return `needs_input`, and the main session asks you and relaunches.
 
-Run the workflow control-flow tests with `node --test scripts/workflows.test.mjs`.
+Run the toolbox tests (workflows, guard, verify, structure, evals) with `node --test scripts/*.test.mjs`.
 
 ---
 
@@ -411,20 +406,11 @@ All skills accept optional arguments. Run without arguments and the skill will a
 # Full design system setup (design-expert + design-system-docs + plan-expert)
 /design-system-setup
 
-# Full feature planning session (feature-discovery + plan-expert)
-/planning-features
+# Deliver a change end to end (plan → implement → verify → correct → done, uncommitted)
+/orchestrate Add email validation to the signup form
 
-# Create a PR with auto-populated template from the current branch diff
-/create-pr
-
-# Create a PR targeting a specific base branch
-/create-pr --base develop
-
-# Implement a task from a ClickUp ticket and open a PR
-/implement-task --ticket-id abc123xyz
-
-# Implement a task from a description (runs plan-expert first, then implements)
-/implement-task --description "Add email validation to the signup form"
+# Verify the current uncommitted changes deterministically
+node skills/verify-task/scripts/verify.mjs
 ```
 
 ### Agents
@@ -442,7 +428,7 @@ Agents are invoked by describing the task naturally — Claude Code selects the 
 
 # Task implementation
 "Implement ticket CU-abc123"
-"Work on this task and open a PR when done"
+"Work on this task and leave it verified for my review"
 ```
 
 ---
@@ -454,16 +440,15 @@ ai-toolbox/
 ├── .claude-plugin/
 │   └── plugin.json                      # Plugin metadata
 ├── agents/
-│   ├── orchestrator-agent.md            # Default entry point — routes all intents
-│   ├── planning-features-agent.md       # Sub-agent: discovery + planning pipeline
+│   ├── orchestrator-agent.md            # OpenCode primary agent — runs the orchestrate skill
 │   ├── feature-discovery-agent.md       # Sub-agent: requirement interviews
 │   ├── plan-expert-agent.md             # Sub-agent: technical decomposition
-│   ├── implement-task-agent.md          # Sub-agent: code + PR delivery
+│   ├── implement-task-agent.md          # Sub-agent: code + tests, uncommitted
 │   ├── bug-fix-agent.md                 # Sub-agent: reproduce + minimal fix
 │   ├── design-system-setup-agent.md     # Sub-agent: design system pipeline
 │   └── component-scout-agent.md         # Sub-agent: component inventory + proposal
 ├── workflows/                           # Claude Code-only orchestration (not installed for Codex/OpenCode)
-│   ├── bug-fix.js                       # bug_fix pipeline: reproduce → fix → verify → PR
+│   ├── bug-fix.js                       # bug_fix pipeline: reproduce → fix → verify → correct → done
 │   ├── deliver-task.js                  # quick_task / implementation / refactor pipeline
 │   └── design-system.js                 # design_component pipeline: scout → approve → build → verify (no commit)
 ├── learn-tool/
@@ -481,8 +466,6 @@ ai-toolbox/
 │   │   └── SKILL.md
 │   ├── component-scout/
 │   │   └── SKILL.md
-│   ├── create-pr/
-│   │   └── SKILL.md
 │   ├── design-expert/
 │   │   └── SKILL.md
 │   ├── design-system-docs/
@@ -495,10 +478,19 @@ ai-toolbox/
 │   │   └── SKILL.md
 │   ├── init-project/
 │   │   └── SKILL.md
+│   ├── orchestrate/
+│   │   └── SKILL.md                     # Entry point: routing, correct loop, memory closeout
 │   ├── plan-expert/
 │   │   └── SKILL.md
-│   └── planning-features/
-│       └── SKILL.md
+│   └── verify-task/
+│       ├── SKILL.md
+│       └── scripts/verify.mjs           # Deterministic check runner
+├── hooks/
+│   ├── guard-core.mjs                   # Shared guard rules (all runtimes)
+│   ├── guard.mjs                        # PreToolUse hook for Claude Code + Codex
+│   └── token-collector.mjs              # Token usage from transcripts
+├── evals/
+│   └── run.mjs                          # Trust evals across runtimes
 └── README.md
 ```
 
@@ -542,7 +534,7 @@ ai-toolbox/
    ---
    name: my-agent
    description: >
-     Sub-agent: invoked only by the orchestrator-agent when [X intent] is detected.
+     Sub-agent: invoked by the orchestrate flow when [X intent] is detected.
      [What it does]. Do not invoke directly.
    model: claude-opus-4-6
    color: blue
@@ -559,8 +551,9 @@ ai-toolbox/
    Agent orchestration instructions...
    ```
 
-   **Important:** All agents in this plugin are sub-agents. Only `orchestrator-agent` is
-   auto-selected by Claude Code. New agents must be registered in the orchestrator's Routing Table.
+   **Important:** All agents in this plugin are sub-agents, routed by the `orchestrate` skill.
+   Register new agents in its Route table, use a model alias (`opus`/`sonnet`/`haiku`/`inherit`),
+   and keep `node --test scripts/*.test.mjs` green (it enforces references and size budgets).
 
 3. Use the `skills` frontmatter field to preload skills. This ensures skills execute inline in the agent's context rather than being delegated to a subagent.
 

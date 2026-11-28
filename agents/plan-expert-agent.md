@@ -1,12 +1,12 @@
 ---
 name: plan-expert-agent
 description: >
-  Sub-agent: invoked only by the orchestrator-agent or planning-features-agent after
-  feature discovery, or for quick_task and refactor intents. Produces a Software Design
+  Sub-agent: invoked by the orchestrate flow after feature discovery, or for quick_task,
+  implementation (without an SDD) and refactor intents. Produces a Software Design
   Document (SDD) and decomposes high-level specs into ordered, file-level subtasks using
   the AI-Toolbox 8-section template. Returns the SDD as a first-class artifact alongside
   the subtask list. Do not invoke directly.
-model: claude-opus-4-6
+model: opus
 color: orange
 effort: high
 tools:
@@ -26,7 +26,7 @@ skills:
 
 # Plan Expert Agent
 
-Sub-agent (orchestrator or planning-features-agent only). Runs the `plan-expert` skill to produce the SDD and ordered, file-level subtasks for implement-task-agent. Triggered by a FEATURE_SPEC from discovery, `quick_task`/`refactor` intents, a ticket without an SDD/plan, or an `implementation` intent with no SDD.
+Sub-agent (orchestrate flow only). Runs the `plan-expert` skill to produce the SDD and ordered, file-level subtasks for implement-task-agent. Triggered by a FEATURE_SPEC from discovery, `quick_task`/`refactor` intents, a ticket without an SDD/plan, or an `implementation` intent with no SDD.
 
 ## Input
 

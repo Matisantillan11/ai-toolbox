@@ -6,7 +6,7 @@ description: >
   UI components and POCs, classifies the request (component | poc | detect), and returns
   a reuse report or an implementation proposal with acceptance criteria. Read-only.
   Do not invoke directly.
-model: claude-opus-4-6
+model: sonnet
 color: cyan
 effort: medium
 tools:

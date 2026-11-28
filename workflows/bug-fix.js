@@ -1,12 +1,12 @@
 export const meta = {
   name: 'bug-fix',
-  description: 'Reproduce a bug with a failing test, apply a minimal fix, verify it and open a PR',
+  description: 'Reproduce a bug with a failing test, apply a minimal fix, verify and correct it, ending at an uncommitted, verified diff',
   whenToUse: 'Claude Code only. Deterministic version of the orchestrator bug_fix route. Pass a bug description, or an object with request, ticketId, branch and baseBranch.',
   phases: [
     { title: 'Reproduce', detail: 'bug-fix-agent writes a failing test and finds the root cause' },
-    { title: 'Fix', detail: 'bug-fix-agent applies the smallest fix and commits it' },
-    { title: 'Verify', detail: 'verify-task-agent gate, looping fixes back to bug-fix-agent' },
-    { title: 'Deliver', detail: 'security and a11y gates in parallel, then create-pr' },
+    { title: 'Fix', detail: 'bug-fix-agent applies the smallest fix, uncommitted' },
+    { title: 'Verify', detail: 'verify-task-agent (deterministic checks + review + criteria), then security and a11y gates in parallel' },
+    { title: 'Correct', detail: 'any blocking finding goes back to bug-fix-agent, up to 3 rounds' },
   ],
 }
 
@@ -20,6 +20,7 @@ const MAX_FIX_ROUNDS = 3
 const NON_INTERACTIVE = `You are running inside a Claude Code workflow and cannot talk to the user.
 Do NOT call AskUserQuestion. If expected behavior is ambiguous or a product decision blocks you,
 stop and return status "needs_input" with the exact questions instead of guessing.`
+const NO_GIT_WRITES = 'Do not commit, push, stage, or open a PR. The only allowed git write is checking out the branch above.'
 
 const REPRODUCE_SCHEMA = {
   type: 'object',
@@ -38,8 +39,8 @@ const REPRODUCE_SCHEMA = {
 const FIX_SCHEMA = {
   type: 'object',
   properties: {
-    status: { type: 'string', enum: ['committed', 'needs_input', 'failed'] },
-    commitSha: { type: 'string' },
+    status: { type: 'string', enum: ['fixed', 'needs_input', 'failed'] },
+    files: { type: 'array', items: { type: 'string' } },
     summary: { type: 'string' },
     questions: { type: 'array', items: { type: 'string' } },
   },
@@ -67,15 +68,6 @@ const GATE_SCHEMA = {
   required: ['gate', 'blocking', 'findings'],
 }
 
-const PR_SCHEMA = {
-  type: 'object',
-  properties: {
-    status: { type: 'string', enum: ['opened', 'failed'] },
-    prUrl: { type: 'string' },
-    error: { type: 'string' },
-  },
-  required: ['status'],
-}
 
 const input = typeof args === 'string' ? { request: args } : (args || {})
 if (!input.request && !input.ticketId) {
@@ -107,6 +99,7 @@ ${nknLine}
 ${projectLine}
 
 Reproduce the bug with a failing test and identify the root cause, following your agent definition.
+${NO_GIT_WRITES}
 ${NON_INTERACTIVE}
 ${intentMarker}`,
   { agentType: `${PLUGIN}:bug-fix-agent`, phase: 'Reproduce', label: 'bug-fix-agent (reproduce)', schema: REPRODUCE_SCHEMA },
@@ -146,116 +139,97 @@ Refactors, unrelated fixes, new features.
 - Existing tests near the changed files still pass; none were weakened or deleted.
 - Production changes are limited to the root-cause path.`
 
-// ---- Fix + Verify loop --------------------------------------------------------
+// ---- Fix → Verify → Correct loop ------------------------------------------------
 let blockingIssues = []
-let verification = null
-let commitSha = null
-let changeSummary = ''
+let files = []
+let summary = ''
+let report = ''
+let gates = []
+let passed = false
 
-for (let round = 0; round <= MAX_FIX_ROUNDS; round++) {
-  const fixing = blockingIssues.length > 0
-  phase('Fix')
+for (let round = 0; round <= MAX_FIX_ROUNDS && !passed; round++) {
+  const correcting = blockingIssues.length > 0
+  phase(correcting ? 'Correct' : 'Fix')
   const fix = await agent(
     `${fixContext}
 
-${fixing
-    ? `blocking_issues from verify-task-agent (resolve ONLY these):\n${blockingIssues.map((b, i) => `${i + 1}. ${b}`).join('\n')}`
+${correcting
+    ? `blocking_issues (resolve ONLY these):\n${blockingIssues.map((b, i) => `${i + 1}. ${b}`).join('\n')}`
     : 'Apply the smallest fix for the root cause and make the reproduction test pass.'}
+${NO_GIT_WRITES}
 ${NON_INTERACTIVE}
 ${intentMarker}`,
     {
       agentType: `${PLUGIN}:bug-fix-agent`,
-      phase: 'Fix',
-      label: fixing ? `bug-fix-agent (fix round ${round})` : 'bug-fix-agent (fix)',
+      phase: correcting ? 'Correct' : 'Fix',
+      label: correcting ? `bug-fix-agent (fix round ${round})` : 'bug-fix-agent (fix)',
       schema: FIX_SCHEMA,
     },
   )
   if (!fix) return { status: 'blocked', stage: 'fix', branch, reason: 'bug-fix-agent did not return a result' }
   if (fix.status === 'needs_input') return { status: 'needs_input', stage: 'fix', branch, questions: fix.questions || [] }
-  if (fix.status !== 'committed') return { status: 'blocked', stage: 'fix', branch, reason: fix.summary || 'fix failed' }
-  commitSha = fix.commitSha || commitSha
-  changeSummary = fix.summary || changeSummary
+  if (fix.status !== 'fixed') return { status: 'blocked', stage: 'fix', branch, reason: fix.summary || 'fix failed' }
+  files = fix.files || files
+  summary = fix.summary || summary
 
   phase('Verify')
-  verification = await agent(
+  const verification = await agent(
     `intent: bug_fix
 TICKET_ID: ${ticketId || 'none'}
 branch: ${branch}
-${baseLine}
+diff_scope: working_tree
 ${projectLine}
 
 ${bugSdd}
 
-Verify the fix on the branch above against the SDD using the verify-task skill.
+Verify the uncommitted fix against the SDD using the verify-task skill.
 Also report whether the diff touches UI files (routes, screens, views, pages, frontend components).
+${NO_GIT_WRITES}
 ${intentMarker}`,
     { agentType: `${PLUGIN}:verify-task-agent`, phase: 'Verify', label: `verify-task-agent (round ${round + 1})`, schema: VERIFY_SCHEMA },
   )
   if (!verification) return { status: 'blocked', stage: 'verify', branch, reason: 'verify-task-agent did not return a result' }
-  if (verification.verificationStatus === 'pass') break
+  report = verification.report || report
+  if (verification.verificationStatus !== 'pass') {
+    blockingIssues = verification.blockingIssues
+    log(`Verification failed with ${blockingIssues.length} blocking issue(s)`)
+    continue
+  }
 
-  blockingIssues = verification.blockingIssues
-  log(`Verification failed with ${blockingIssues.length} blocking issue(s)`)
-}
+  // Gates only need the diff, not the bug investigation.
+  gates = [{ gate: 'security', skill: 'security-auditor' }]
+  if (verification.uiChangesDetected) gates.push({ gate: 'a11y', skill: 'a11y-auditor', args: 'at WCAG AA' })
+  const gateResults = await parallel(gates.map((g) => () =>
+    agent(
+      `branch: ${branch}
+diff_scope: working_tree (uncommitted + untracked changes vs HEAD)
 
-// A PR must never be opened without a verify-task-agent PASS verdict.
-if (verification.verificationStatus !== 'pass') {
-  return { status: 'blocked', stage: 'verify', branch, commitSha, blockingIssues, report: verification.report }
-}
-
-// ---- Deliver -----------------------------------------------------------------
-// Gates and PR creation only need the diff, not the bug investigation.
-phase('Deliver')
-const deliveryContext = `branch: ${branch}
-${baseLine}
-TICKET_ID: ${ticketId || 'none'}`
-
-const gates = [{ gate: 'security', skill: 'security-auditor', args: '--base-branch <base_branch>' }]
-if (verification.uiChangesDetected) {
-  gates.push({ gate: 'a11y', skill: 'a11y-auditor', args: 'at WCAG AA, scoped to the UI files changed vs <base_branch>' })
-} else {
-  log('No UI changes detected; skipping a11y gate')
-}
-
-const gateResults = await parallel(gates.map((g) => () =>
-  agent(
-    `${deliveryContext}
-
-Run the ${PLUGIN}:${g.skill} skill on branch ${branch} ${g.args}, reviewing only the diff. Do not modify any files.
+Run the ${PLUGIN}:${g.skill} skill ${g.args || ''} on the uncommitted changes only. Do not modify any files.
 Set blocking=true only for findings that must be fixed before review.
+${NO_GIT_WRITES}
 ${intentMarker}`,
-    { phase: 'Deliver', label: `${g.gate} gate`, schema: GATE_SCHEMA },
-  ),
-))
-
-const failedGates = gates
-  .map((g, i) => gateResults[i] || { gate: g.gate, blocking: true, findings: ['gate agent did not return a result'] })
-  .filter((r) => r.blocking)
-if (failedGates.length) {
-  return { status: 'blocked', stage: 'deliver', branch, commitSha, failedGates }
+      { phase: 'Verify', label: `${g.gate} gate`, schema: GATE_SCHEMA },
+    ),
+  ))
+  const failedGates = gates
+    .map((g, i) => gateResults[i] || { gate: g.gate, blocking: true, findings: ['gate agent did not return a result'] })
+    .filter((r) => r.blocking)
+  blockingIssues = failedGates.flatMap((g) => g.findings.map((f) => `[${g.gate}] ${f}`))
+  passed = failedGates.length === 0
+  if (!passed) log(`Gates failed: ${failedGates.map((g) => g.gate).join(', ')}`)
 }
 
-const pr = await agent(
-  `${deliveryContext}
-change summary: ${changeSummary || 'derive it from the diff'}
-root cause: ${repro.rootCause || 'see diff'}
+if (!passed) return { status: 'blocked', stage: 'verify', branch, blockingIssues, report }
 
-All quality gates passed (verify-task, ${gates.map((g) => g.gate).join(', ')}).
-Push the branch and run the ${PLUGIN}:create-pr skill with --base <base_branch>${ticketId ? ` --ticket-id ${ticketId}` : ''} --auto.
-${intentMarker}`,
-  { phase: 'Deliver', label: 'create-pr', schema: PR_SCHEMA },
-)
-if (!pr || pr.status !== 'opened') {
-  return { status: 'blocked', stage: 'deliver', branch, commitSha, reason: (pr && pr.error) || 'create-pr failed' }
-}
-
+// Done: the user reviews, commits and opens the PR with the project's own tooling.
 return {
-  status: 'delivered',
+  status: 'done',
   intent: 'bug_fix',
   branch,
-  commitSha,
   ticketId,
   rootCause: repro.rootCause,
-  prUrl: pr.prUrl,
+  files,
+  summary,
+  report,
   checksRun: ['reproduction-test', 'verify-task', 'code-review', ...gates.map((g) => g.gate)],
 }
