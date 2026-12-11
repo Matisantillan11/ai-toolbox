@@ -108,35 +108,10 @@ description: {skill_desc}
                 (workflows_dir / f"{skill_name}.md").write_text(workflow_content)
                 print(f"  ✅ Installed Skill: {skill_name}")
 
-    # 2. Process Agents
-    print("\n🤖 Processing agents...")
-    agents_dir = source_dir / "agents"
-    if agents_dir.exists():
-        for agent_path in agents_dir.iterdir():
-            if agent_path.is_file() and agent_path.name.endswith(".md"):
-                agent_name = agent_path.stem.replace("-agent", "")
-                ki_dir = ki_base_dir / f"agent_{agent_name}"
-                artifacts_dir = ki_dir / "artifacts"
-                
-                if ki_dir.exists():
-                    shutil.rmtree(ki_dir)
-                    
-                ki_dir.mkdir(parents=True, exist_ok=True)
-                artifacts_dir.mkdir(parents=True, exist_ok=True)
-                
-                metadata = {
-                    "title": f"Agent persona: {agent_name}",
-                    "summary": f"Use this knowledge item when the user types `/{agent_name}` or `/{agent_name}-agent`, or wants you to act as the '{agent_name}' agent. It contains the instructions.",
-                    "references": []
-                }
-                with open(ki_dir / "metadata.json", "w") as f:
-                    json.dump(metadata, f, indent=2)
-                
-                # Copy agent file
-                content = agent_path.read_text(errors='ignore')
-                (artifacts_dir / agent_path.name).write_text(content)
-                
-                print(f"  ✅ Installed Agent: {agent_name}")
+    # 2. Earlier versions installed agent personas; the toolbox is skills-only now.
+    for ki_dir in ki_base_dir.glob("agent_*"):
+        shutil.rmtree(ki_dir)
+        print(f"  🧹 Removed legacy agent: {ki_dir.name}")
 
     print("\n🎉 Installation complete!")
     print("👉 In Antigravity/Gemini, you can now run any installed workflow with MCP-backed NKN guidance.")

@@ -93,6 +93,7 @@ export function initializeDatabase(sqlite) {
       intent TEXT,
       model TEXT,
       models TEXT NOT NULL DEFAULT '[]',
+      skills TEXT NOT NULL DEFAULT '[]',
       input_tokens INTEGER NOT NULL DEFAULT 0,
       cache_read_tokens INTEGER NOT NULL DEFAULT 0,
       cache_creation_tokens INTEGER NOT NULL DEFAULT 0,
@@ -140,6 +141,11 @@ export function initializeDatabase(sqlite) {
   sqlite.exec("CREATE INDEX IF NOT EXISTS token_usage_intent_idx ON token_usage(intent);");
   sqlite.exec("CREATE INDEX IF NOT EXISTS token_usage_parent_idx ON token_usage(parent_run_id);");
 
+  // Databases created before skills were tracked gain the column; existing rows read as [].
+  if (!sqlite.prepare("PRAGMA table_info(token_usage)").all().some((column) => column.name === "skills")) {
+    sqlite.exec("ALTER TABLE token_usage ADD COLUMN skills TEXT NOT NULL DEFAULT '[]';");
+  }
+
   migrateLegacyNeedsTable(sqlite);
 }
 
@@ -184,6 +190,7 @@ export function insertTrace(sqlite, record) {
  * @property {string | null} [intent] Orchestrator intent, only when a marker said so.
  * @property {string | null} [model] Model that generated the most output.
  * @property {string[]} [models] Every model used.
+ * @property {string[]} [skills] Skills used (Skill tool calls and /slash commands).
  * @property {number} inputTokens Uncached input tokens.
  * @property {number} cacheReadTokens Input tokens read from the prompt cache.
  * @property {number} cacheCreationTokens Input tokens written to the prompt cache.
@@ -220,17 +227,18 @@ export function upsertTokenUsage(sqlite, record) {
     .prepare(`
       INSERT INTO token_usage (
         run_id, kind, client, session_id, prompt_id, parent_run_id, project, cwd, git_branch,
-        agent_name, description, intent, model, models,
+        agent_name, description, intent, model, models, skills,
         input_tokens, cache_read_tokens, cache_creation_tokens, output_tokens,
         api_calls, tool_calls, started_at, ended_at, client_version, updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(run_id) DO UPDATE SET
         parent_run_id = COALESCE(excluded.parent_run_id, token_usage.parent_run_id),
         description = COALESCE(excluded.description, token_usage.description),
         intent = COALESCE(excluded.intent, token_usage.intent),
         model = excluded.model,
         models = excluded.models,
+        skills = excluded.skills,
         input_tokens = excluded.input_tokens,
         cache_read_tokens = excluded.cache_read_tokens,
         cache_creation_tokens = excluded.cache_creation_tokens,
@@ -257,6 +265,7 @@ export function upsertTokenUsage(sqlite, record) {
       intent,
       record.model ?? null,
       JSON.stringify(record.models ?? []),
+      JSON.stringify(record.skills ?? []),
       record.inputTokens,
       record.cacheReadTokens,
       record.cacheCreationTokens,

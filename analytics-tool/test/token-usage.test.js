@@ -6,10 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAnalyticsTraceService } from "../src/analytics/service.js";
-import { createDatabaseConnection, selectSessionUsage, selectTokenUsage } from "../src/analytics/db.js";
+import { createDatabaseConnection, initializeDatabase, selectSessionUsage, selectTokenUsage } from "../src/analytics/db.js";
 import { findIntentMarker } from "../src/analytics/intents.js";
 import { agentRunId, collectSession, turnRunId } from "../src/collector/collect.js";
-import { parseAgentTranscript, parseSessionTranscript } from "../src/collector/transcript.js";
+import { parseAgentTranscript, parseSessionTranscript, promptSummary } from "../src/collector/transcript.js";
 
 const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "hooks", "token-collector.mjs");
 const SESSION = "sess-1";
@@ -286,4 +286,44 @@ test("collectSession keeps turns copied from a resumed session under their origi
   assert.equal(sessionId, "sess-new");
   assert.deepEqual(records.map((record) => record.runId), [turnRunId("sess-old", "p0"), turnRunId("sess-new", "p1")]);
   assert.deepEqual(records.map((record) => record.sessionId), ["sess-old", "sess-new"]);
+});
+
+test("promptSummary keeps the prompt's own text, drops injected tagged blocks, and caps the length", () => {
+  assert.equal(promptSummary(user("p", "<system-reminder>ctx\nmore</system-reminder>  Add a  health\nendpoint")), "Add a health endpoint");
+  assert.equal(promptSummary(user("p", [{ type: "text", text: "Fix login" }, { type: "image" }])), "Fix login");
+  assert.equal(promptSummary(user("p", [{ type: "tool_result", content: "x" }])), null);
+  const long = promptSummary(user("p", "a".repeat(500)));
+  assert.equal(long.length, 200);
+  assert.ok(long.endsWith("…"));
+});
+
+test("skills used in a turn are recorded from Skill tool calls and /slash commands, and survive a legacy database", () => {
+  const text = jsonl([
+    user("p1", "<command-name>/plan-expert</command-name><command-args>auth flow</command-args>"),
+    ...response("m1", usage(1, 5), [{ type: "tool_use", name: "Skill", input: { skill: "ai-toolbox:verify-task" } }]),
+    ...response("m2", usage(1, 5), [{ type: "tool_use", name: "Skill", input: { skill: "ai-toolbox:verify-task" } }]),
+  ]);
+  const [turn] = parseSessionTranscript(text).turns;
+  assert.deepEqual(turn.skills, ["plan-expert", "ai-toolbox:verify-task"]);
+
+  const dir = tempDir();
+  const dbPath = path.join(dir, "analytics.db");
+  const legacy = createDatabaseConnection(dbPath);
+  initializeDatabase(legacy);
+  legacy.exec("ALTER TABLE token_usage DROP COLUMN skills;");
+  legacy.close();
+
+  const transcriptPath = path.join(dir, `${SESSION}.jsonl`);
+  fs.writeFileSync(transcriptPath, text);
+  const service = createAnalyticsTraceService({ dbPath });
+  const sqlite = createDatabaseConnection(dbPath);
+  try {
+    const { sessionId, records } = collectSession({ transcriptPath });
+    assert.equal(service.recordUsage(sessionId, records).ok, true);
+    const [row] = selectTokenUsage(sqlite, { sessionId });
+    assert.deepEqual(JSON.parse(row.skills), ["plan-expert", "ai-toolbox:verify-task"]);
+  } finally {
+    service.close();
+    sqlite.close();
+  }
 });

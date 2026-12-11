@@ -2,7 +2,6 @@
 name: design-expert
 description: Scan the current project for every confirmed design decision (color tokens, typography roles, radius, spacing, elevation, component styling, dark mode) and write or update a root DESIGN.md in the canonical two-layer format — YAML token front matter plus a fixed-order Markdown body that references tokens as {group.key}. Use when starting UI work on an unfamiliar codebase, documenting an existing design system, or when DESIGN.md has drifted from source.
 allowed-tools: Glob Read Grep Write AskUserQuestion
-effort: medium
 ---
 
 # design-expert
@@ -21,7 +20,7 @@ Produce a `DESIGN.md` an agent can follow to write UI indistinguishable from the
 
 ## Step 1 — Context
 
-1. Project instructions: `PROJECT_CONTEXT` if passed; else `AGENTS.md`, else `CLAUDE.md`. Note styling approach and component library.
+1. Project instructions: `AGENTS.md`, else `CLAUDE.md`. Note styling approach and component library.
 2. If `DESIGN.md` exists, read it fully as `EXISTING_DESIGN_MD` (used only in Step 4 for drift and hand-written context; the full scan still runs).
 3. Read any Storybook foundations page (`stories/foundations.mdx`, `**/*oundations*.mdx`, `**/*okens*.mdx`) for drift reporting in Step 5.
 

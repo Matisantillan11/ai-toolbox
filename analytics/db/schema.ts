@@ -38,6 +38,7 @@ export const tokenUsage = sqliteTable("token_usage", {
   intent: text("intent", { enum: intents }),
   model: text("model"),
   models: text("models").notNull().default("[]"),
+  skills: text("skills").notNull().default("[]"),
   inputTokens: integer("input_tokens").notNull().default(0),
   cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
   cacheCreationTokens: integer("cache_creation_tokens").notNull().default(0),

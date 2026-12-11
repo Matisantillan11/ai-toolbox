@@ -4,7 +4,8 @@
 // runtime is the trust number; token usage per run lands in the analytics DB via the collector.
 //
 // Usage: node evals/run.mjs --project <repo> --tasks <tasks.json> [--runtime claude|codex|opencode] [--task <id>] [--keep]
-// tasks.json: [{ "id": "...", "prompt": "...", "base": "<git ref, default HEAD>", "check": "<shell command, optional>" }]
+// tasks.json: [{ "id": "...", "prompt": "...", "base": "<git ref, default HEAD>", "setup": "<shell command, optional>", "check": "<shell command, optional>" }]
+// `setup` runs in the fresh worktree before the agent (e.g. installing dependencies the checks need).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -41,6 +42,7 @@ function runTask(task, { project, runtime, keep }) {
   if (add.status !== 0) throw new Error(`worktree add failed: ${add.stderr}`);
   const started = Date.now();
   try {
+    if (task.setup && sh("sh", ["-c", task.setup], dir).status !== 0) throw new Error(`setup failed for ${task.id}`);
     const [cmd, args] = buildCommand(runtime, task.prompt);
     const run = sh(cmd, args, dir, RUN_TIMEOUT_MS);
     const verify = sh("node", [VERIFY, "--cwd", dir, "--json"], dir);

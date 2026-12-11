@@ -9,8 +9,8 @@
 - [ ] Chore
 - [ ] Hotfix
 
-### Related Ticket
-<ticket URL or "N/A">
+### Related Issue
+<GitHub issue (e.g. Closes #42) or "N/A">
 
 ### Module
 - Migration: <M{N} or empty>

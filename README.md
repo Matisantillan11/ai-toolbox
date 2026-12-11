@@ -1,6 +1,6 @@
 # AI Toolbox — Claude Code Plugin + OpenCode Pack
 
-A Claude Code plugin and OpenCode-compatible pack with a curated set of skills and agents for software teams. Covers accessibility auditing, code review, project initialization, design system documentation, and end-to-end feature planning workflows backed by ClickUp.
+A Claude Code plugin and OpenCode-compatible pack with a curated set of skills, hooks and tools for software teams. Covers accessibility auditing, code review, project initialization, design system documentation, and end-to-end feature planning kept in the GitHub repo.
 
 ---
 
@@ -13,62 +13,45 @@ Skills are reusable workflows invoked with a `/` command directly in Claude Code
 | Skill | Command | What it does |
 |---|---|---|
 | **init-project** | `/init-project` | Scans the codebase and generates an `AGENTS.md` with the detected stack, structure, and dev commands. Run this first on any new project. |
-| **orchestrate** | `/orchestrate` | Entry point for code-change work: classifies the request, loads project context and NKN memory once, and drives plan → implement → verify → correct → done, ending at an uncommitted, verified diff. |
+| **orchestrate** | `/orchestrate` | Entry point for code-change work: states the goal (an uncommitted, verified diff), when each other skill helps, when delegating to a sub-agent pays off, and the completion criteria the Stop hook checks. |
 | **code-review** | `/code-review` | Read-only review against the project's own rules first (non-negotiables, Definition of Done), then correctness and structure. |
 | **security-auditor** | `/security-auditor` | Reviews the uncommitted diff (or a branch diff) for security flaws and runs stack-native dependency audits when available. |
 | **a11y-auditor** | `/a11y-auditor` | Audits code or components for accessibility barriers against WCAG 2.2 (A, AA, AAA). Auto-detects web vs. mobile stack. |
-| **feature-discovery** | `/feature-discovery` | Acts as a functional analyst to gather all feature requirements through structured questioning. Outputs a comprehensive spec and optionally creates a ClickUp ticket. |
-| **plan-expert** | `/plan-expert` | Takes a ClickUp ticket or a free-form description and breaks it into detailed, ordered subtasks using a structured 8-section template. Creates subtasks on the ClickUp ticket or as a local task list. |
+| **feature-discovery** | `/feature-discovery` | Acts as a functional analyst to gather all feature requirements through structured questioning. Writes the spec to `docs/specs/` and can open a tracking GitHub issue. |
+| **plan-expert** | `/plan-expert` | Turns a description, spec or GitHub issue into a short SDD with verifiable acceptance criteria and ordered subtasks, written to `docs/plans/YYYY-MM-DD-<slug>.md` (or where the project's instructions say) so the plan is reviewed and versioned with the code. |
 | **design-expert** | `/design-expert` | Extracts every confirmed design decision (color tokens, typography roles, radius, spacing, elevation, components, dark mode) and writes or reconciles a canonical `DESIGN.md`: YAML token front matter + fixed-order body referencing tokens as `{group.key}`, gated by a validation checklist. |
 | **design-system-docs** | `/design-system-docs` | Audits Storybook against a fixed baseline (Storybook 10, addon-docs/a11y/vitest, Chromatic, Vitest browser project, CSF3 co-located stories with `AllVariants` + `play` tests, Foundations MDX mirroring `DESIGN.md`) and outputs a scored, file-level gap report — or an exact setup plan when Storybook is absent. |
 | **component-scout** | `/component-scout` | Reads `DESIGN.md` and the Storybook docs, inventories every UI component and POC, classifies the request as component / poc / detect, maps each need to reuse / extend / new, recommends a composition pattern when it helps, and returns a reuse report or an implementation proposal. Read-only. |
-| **design-system-setup** | `/design-system-setup` | End-to-end design system setup. Runs `design-expert` → `design-system-docs` → `plan-expert` in sequence to document the design system, audit or plan Storybook, and create all execution tasks in ClickUp or locally. |
-| **implement-task** | `/implement-task` | Implements an SDD from plan-expert (or resolves verification `blocking_issues`) as production code with tests, left uncommitted. |
-| **verify-task** | `/verify-task` | Final gate: runs the project's checks through `scripts/verify.mjs` (verdict from exit codes), then code-review and the SDD acceptance criteria. |
+| **design-system-setup** | `/design-system-setup` | End-to-end design system setup. Runs `design-expert` → `design-system-docs` → `plan-expert` in sequence to document the design system, audit or plan Storybook, and write the execution plan into the repo. |
+| **verify-task** | `/verify-task` | Completion check, run once on the final diff: the project's checks through `scripts/verify.mjs` (verdict from exit codes), then code-review and the acceptance criteria. |
 
-### Agents
+### How it works: skills, not sub-agent roles
 
-The `orchestrate` skill runs in the session you talk to and delegates to these sub-agents (Claude Code subagents cannot spawn subagents, so orchestration never runs inside one). In OpenCode, `orchestrator-agent` is the primary agent and simply runs the `orchestrate` skill.
+The toolbox is one agent — the session you talk to — using skills, following Anthropic's [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/): fixed specialist roles, mandatory delegation and per-step review gates add cost without adding accuracy on current models. So:
 
-| Agent | Model | Activated when |
-|---|---|---|
-| **feature-discovery-agent** | opus | `new_feature` — structured requirement interview → FEATURE_SPEC (+ ClickUp ticket when available). |
-| **plan-expert-agent** | opus | `quick_task`, `refactor`, `implementation` without an SDD, or after discovery — produces the SDD. |
-| **implement-task-agent** | sonnet | implement and correct steps — writes code + tests, uncommitted. |
-| **bug-fix-agent** | opus | `bug_fix` — reproduces with a failing test, finds the root cause, applies the smallest fix, uncommitted. |
-| **verify-task-agent** | sonnet | verify step — deterministic checks + code-review + acceptance criteria. |
-| **design-system-setup-agent** | sonnet | `design_system` — design-expert → design-system-docs → plan-expert. |
-| **component-scout-agent** | sonnet | `design_component` first hop — reuse report or proposal. |
-| **orchestrator-agent** | inherit | OpenCode primary agent only. |
+- **Skills explain the goal, the why and when to use them**, not scripted steps. There are no role personas or urgency boosters (a test enforces it).
+- **Claude decides when to delegate.** `orchestrate` says when a sub-agent pays off (parallel independent work, or a wide search whose detail shouldn't fill the main context) and leaves the call to Claude.
+- **One completion check at the end**, not a reviewer after every step: `verify-task` on the final diff, with specific failures fed back for at most 3 rounds.
+- **Guarantees live in code, not prompts:** the guard hook blocks unsafe commands, `verify.mjs` decides pass/fail, and the Stop hook enforces the final report.
 
-> **How to use:** describe the change in natural language; the orchestrate skill routes it. Runs end at an uncommitted, verified diff — you review, commit, and open the PR with the project's own tooling.
+> **How to use:** describe the change in natural language; the orchestrate skill takes it from there. Runs end at an uncommitted, verified diff — you review, commit, and open the PR with the project's own tooling.
 
 ### Guardrails and verification (all runtimes)
 
 - **Guard** (`hooks/guard-core.mjs`): blocks git history writes (`commit`, `push`, `reset --hard`, `clean -f`, `rebase`, `merge`, `branch -D`, `stash drop`), `gh pr create|merge`, reading or editing `.env*` files (except `.env.example`), and `rm -r` outside the working directory. Wired as a PreToolUse hook for Claude Code and Codex (`hooks/guard.mjs`) and as an OpenCode plugin (`opencode-plugin/guard-plugin.mjs`). Antigravity has no tool hooks — rely on its own approval settings there. Disable with `AI_TOOLBOX_GUARD=off`.
-- **Verify** (`skills/verify-task/scripts/verify.mjs`): runs the project's checks and derives PASS/FAIL from exit codes. Checks come from `.ai-toolbox/project.json` (`{"verify": {"<name>": "<command>"}}`) or, for Node projects, the `types`/`lint`/`format`/`test`/`build` package.json scripts. No checks found = unconfigured, never a pass.
-- **Evals** (`evals/run.mjs`): runs reference tasks through `claude`, `codex` or `opencode` in throwaway worktrees and scores each with verify plus the task's own acceptance check. See `evals/tasks.example.json`.
+- **Verify** (`skills/verify-task/scripts/verify.mjs`): runs the project's checks and derives PASS/FAIL from exit codes. Checks come from `.ai-toolbox/project.json` (`{"verify": {"<name>": "<command>"}}`) or, for Node projects, the `types`/`lint`/`format`/`test`/`build` package.json scripts. No checks found = unconfigured, never a pass. Each run stamps the verdict and a fingerprint of the working tree it verified into the git dir (`ai-toolbox-verify.json`).
+- **Report guard** (`hooks/report-guard.mjs`, Stop hook for Claude Code and Codex): applies when the session is tagged with a code-change intent and the turn edited files or delegated, and also when nothing is tagged but the turn edited a non-doc file (so skipping `orchestrate` doesn't skip verification). The final message must then contain `## Changes`, `## Verification`, `## Acceptance criteria`, `## Open risks` and `## Memory` (what was recorded for the next session, or "Nothing new"), and the verify stamp must match the current working tree. Otherwise it blocks the stop once with the specific gap; the second stop always goes through, so it can't loop. Disable with `AI_TOOLBOX_GUARD=off`. OpenCode and Antigravity don't run it.
+- **Session context** (SessionStart hook, Claude Code and Codex): one short instruction loaded at the start of every session — tag code-change work with its intent, and record lessons in the project docs or NKN. Skills load only when used; this reaches every session.
+- **Evals** (`evals/run.mjs`): runs reference tasks through `claude`, `codex` or `opencode` in throwaway worktrees and scores each with verify plus the task's own acceptance check. `evals/tasks.json` holds reference tasks for this repo (run them before and after a harness change and compare pass rate and tokens); `evals/tasks.example.json` shows the format for your own projects.
 
-### Workflows (Claude Code only)
-
-Claude Code can also run the delivery routes as [workflows](https://code.claude.com/docs/en/workflows.md): deterministic scripts that call the same agents and skills, but run independent gates in parallel and loop verification failures back automatically. Each step runs in a fresh subagent that receives only what it needs. For example, the security and a11y gates get the diff, not the SDD. Workflows ship in `workflows/` and the plugin exposes them as namespaced slash commands. No workflow commits, pushes or opens a PR.
-
-| Workflow | Command | Replaces route | Flow |
-|---|---|---|---|
-| **bug-fix** | `/ai-toolbox:bug-fix` | `bug_fix` | bug-fix-agent reproduce → fix → verify-task-agent → security + a11y gates in parallel → correct (any blocking finding, up to 3 rounds) → done (uncommitted) |
-| **design-system** | `/ai-toolbox:design-system` (default for the route) | `design_component` | component-scout-agent → user approves the proposal → implement-task-agent (no commit) ⇄ verify-task-agent (working tree, up to 3 fix rounds) → a11y gate → review summary. Never commits, pushes or opens a PR. Component mode builds in the UI directory (`UI/<Name>` stories); POC mode builds in `_pocs/<name>/` (`POCs/<Name>` stories) and never enters the design system; detect mode only reports. |
-| **deliver-task** | `/ai-toolbox:deliver-task` | `quick_task`, `implementation`, `refactor` | plan-expert-agent → implement-task-agent → verify-task-agent → security + a11y gates in parallel → correct (any blocking finding, up to 3 rounds) → done (uncommitted) |
-
-This is a **hybrid** setup. Agents and skills stay the portable source of truth. Codex, OpenCode, and Antigravity do not support workflows, and their installers never copy `workflows/`; there the orchestrator runs the same hops sequentially. Workflow agents cannot ask questions mid-run: when a decision is missing they return `needs_input`, and the main session asks you and relaunches.
-
-Run the toolbox tests (workflows, guard, verify, structure, evals) with `node --test scripts/*.test.mjs`.
+Run the toolbox tests (guard, report guard, verify, structure, evals) with `node --test scripts/*.test.mjs`.
 
 ---
 
 ## Requirements
 
 - [Claude Code](https://claude.ai/code) CLI installed
-- A ClickUp account with API access (for skills that create/read tickets)
+- [GitHub CLI](https://cli.github.com) (`gh`) authenticated for the repo (issues are read and created with it)
 - A GitHub personal access token (for the GitHub MCP server)
 
 ---
@@ -165,12 +148,14 @@ Token usage is measured, not reported by the model. On Claude Code, `hooks/token
 | `input_tokens` | Uncached input sent to the model |
 | `cache_read_tokens` / `cache_creation_tokens` | Input read from / written to the prompt cache |
 | `output_tokens` | What the model generated (thinking included) |
-| `kind`, `agent_name`, `parent_run_id` | `turn` (`main`) or `agent` (its type), linked to the turn that spawned it |
+| `kind`, `agent_name`, `parent_run_id` | `turn` (`main`) or `agent` (its type — sub-agents Claude chose to spawn), linked to the turn that spawned it |
+| `description` | What the run was about: a turn's prompt (first 200 characters, injected tags stripped), or the description Claude gave a sub-agent. The dashboard shows the session's first one as its summary. |
 | `intent` | The orchestrator's classification, or `NULL` |
+| `skills` | Skills used in the run, measured from the transcript: the model's `Skill` tool calls and `/commands` you typed (JSON array). Shown as badges per run in the dashboard. |
 
 Each API response is counted once: Claude Code writes one transcript line per content block and repeats the same `usage` on each, so lines are deduplicated by message id. The `session_token_usage` view totals what was asked (`total_input_tokens`) against what was generated (`output_tokens`) per session.
 
-`intent` only comes from the orchestrator: after classifying a request it writes `[ai-toolbox] intent=<intent>` on a line of its own, and repeats it in every delegation and workflow prompt. A turn without that line stays `NULL`; nothing is inferred. Set `AI_TOOLBOX_TOKEN_COLLECTOR=off` to disable collection; errors go to `~/.ai-toolbox/token-collector.log`. On OpenCode the `opencode-plugin/` analytics plugin writes the same table from OpenCode's message token counts.
+`intent` only comes from the orchestrator: after classifying a request it writes `[ai-toolbox] intent=<intent>` on a line of its own; sub-agents spawned in that turn inherit it. A turn without that line stays `NULL`; nothing is inferred. Set `AI_TOOLBOX_TOKEN_COLLECTOR=off` to disable collection; errors go to `~/.ai-toolbox/token-collector.log`. On OpenCode the `opencode-plugin/` analytics plugin writes the same table from OpenCode's message token counts.
 
 ### Using analytics-tool
 
@@ -334,23 +319,20 @@ bash <(curl -s https://raw.githubusercontent.com/Matisantillan11/ai-toolbox/main
 Target behavior:
 - `claude`: adds the ai-toolbox marketplace and installs `ai-toolbox@matisantillan11-ai-toolbox`
 - `antigravity`: installs native Knowledge Items into `.gemini/`
-- `opencode`: installs skills into `.opencode/skills/`, agents into `.opencode/agents/`, and analytics plugins into `.opencode/plugins/`
-- `codex`: installs skills into `.agents/skills/`, exports custom agents into `.codex/agents/`, and configures Codex MCP in `~/.codex/config.toml`
+- `opencode`: installs skills into `.opencode/skills/` and the guard and analytics plugins into `.opencode/plugins/`
+- `codex`: installs skills into `.agents/skills/` and configures Codex MCP in `~/.codex/config.toml`
 
 MCP behavior:
 - `learn-tool` is installed locally at `~/.ai-toolbox/repo/learn-tool`
 - when `claude` is selected, `~/.claude.json` is updated with the `ai__toolbox` server entry
-- when `opencode` is selected, `~/.config/opencode/opencode.json` is updated with the same server in the OpenCode `mcp` section and sets `default_agent` to `orchestrator-agent`
+- when `opencode` is selected, `~/.config/opencode/opencode.json` is updated with the same server in the OpenCode `mcp` section (a `default_agent: orchestrator-agent` left by an earlier version is removed)
 - when `antigravity` is selected, `~/.gemini/antigravity/mcp_config.json` is updated with the same server
 - when `codex` is selected, `~/.codex/config.toml` is updated with the same server as a Codex MCP entry
 
 Important:
-- OpenCode agents are exported without pinning a model.
-- OpenCode agents do not preload skills.
-- Codex custom agents are exported without pinning a model.
-- Codex does not auto-run these agents; they stay available for explicit use or delegation.
+- The toolbox ships no agents; installs remove the sub-agents earlier versions installed.
 - `--force-clean` removes only AI Toolbox-managed assets for the selected targets before reinstalling.
-- This is intentional so users can choose the right model, agent, and skill per task.
+- Nothing pins a model or effort, so you choose them per task.
 
 ---
 
@@ -391,8 +373,8 @@ All skills accept optional arguments. Run without arguments and the skill will a
 # Start with an initial idea
 /feature-discovery --description "Allow users to export reports as PDF"
 
-# Plan from a ClickUp ticket
-/plan-expert --ticket-id abc123xyz
+# Plan from a GitHub issue
+/plan-expert --issue 42
 
 # Plan from a description
 /plan-expert --description "Build a user authentication flow with email and OAuth"
@@ -406,29 +388,21 @@ All skills accept optional arguments. Run without arguments and the skill will a
 # Full design system setup (design-expert + design-system-docs + plan-expert)
 /design-system-setup
 
-# Deliver a change end to end (plan → implement → verify → correct → done, uncommitted)
+# Deliver a change end to end (ends at an uncommitted, verified diff)
 /orchestrate Add email validation to the signup form
 
 # Verify the current uncommitted changes deterministically
 node skills/verify-task/scripts/verify.mjs
 ```
 
-### Agents
+### Natural language
 
-Agents are invoked by describing the task naturally — Claude Code selects the right agent automatically based on what you ask. They are also accessible via `/agents`.
+Describe the task; the skill descriptions tell Claude which one fits.
 
 ```
-# Feature planning
-"I want to plan a new feature"
-"Let's plan the user notification system"
-
-# Design system setup
-"Set up the design system for this project"
-"I want to document our design system and plan the Storybook work"
-
-# Task implementation
-"Implement ticket CU-abc123"
-"Work on this task and leave it verified for my review"
+"I want to plan the user notification system"      # feature-discovery / plan-expert
+"Set up the design system for this project"        # design-system-setup
+"Implement issue #42 and leave it verified"       # orchestrate
 ```
 
 ---
@@ -439,18 +413,6 @@ Agents are invoked by describing the task naturally — Claude Code selects the 
 ai-toolbox/
 ├── .claude-plugin/
 │   └── plugin.json                      # Plugin metadata
-├── agents/
-│   ├── orchestrator-agent.md            # OpenCode primary agent — runs the orchestrate skill
-│   ├── feature-discovery-agent.md       # Sub-agent: requirement interviews
-│   ├── plan-expert-agent.md             # Sub-agent: technical decomposition
-│   ├── implement-task-agent.md          # Sub-agent: code + tests, uncommitted
-│   ├── bug-fix-agent.md                 # Sub-agent: reproduce + minimal fix
-│   ├── design-system-setup-agent.md     # Sub-agent: design system pipeline
-│   └── component-scout-agent.md         # Sub-agent: component inventory + proposal
-├── workflows/                           # Claude Code-only orchestration (not installed for Codex/OpenCode)
-│   ├── bug-fix.js                       # bug_fix pipeline: reproduce → fix → verify → correct → done
-│   ├── deliver-task.js                  # quick_task / implementation / refactor pipeline
-│   └── design-system.js                 # design_component pipeline: scout → approve → build → verify (no commit)
 ├── learn-tool/
 │   ├── package.json                     # Dedicated Node.js workspace for the NKN tool
 │   ├── src/
@@ -474,12 +436,10 @@ ai-toolbox/
 │   │   └── SKILL.md
 │   ├── feature-discovery/
 │   │   └── SKILL.md
-│   ├── implement-task/
-│   │   └── SKILL.md
 │   ├── init-project/
 │   │   └── SKILL.md
 │   ├── orchestrate/
-│   │   └── SKILL.md                     # Entry point: routing, correct loop, memory closeout
+│   │   └── SKILL.md                     # Entry point: goal, when to use each skill or a sub-agent, completion criteria
 │   ├── plan-expert/
 │   │   └── SKILL.md
 │   └── verify-task/
@@ -488,9 +448,11 @@ ai-toolbox/
 ├── hooks/
 │   ├── guard-core.mjs                   # Shared guard rules (all runtimes)
 │   ├── guard.mjs                        # PreToolUse hook for Claude Code + Codex
+│   ├── report-guard.mjs                 # Stop hook: final report sections + verify ran on the final diff
 │   └── token-collector.mjs              # Token usage from transcripts
 ├── evals/
-│   └── run.mjs                          # Trust evals across runtimes
+│   ├── run.mjs                          # Trust evals across runtimes
+│   └── tasks.json                       # Reference tasks for this repo
 └── README.md
 ```
 
@@ -510,54 +472,15 @@ ai-toolbox/
    description: One-line description of when and why to use this skill.
    argument-hint: [--option <value>]
    allowed-tools: Read Grep Glob Bash AskUserQuestion
-   effort: low|medium|high
    ---
 
    # my-skill
 
-   Instructions for Claude to follow when this skill is invoked...
+   The goal, why it matters, and what "done" looks like. Prescribe steps only where
+   their order or completeness matters; no role personas or IMPORTANT/MUST boosters.
    ```
 
 3. The skill is immediately available as `/my-skill` in any project where this plugin is enabled.
-
----
-
-## Adding a new agent
-
-1. Create a new file under `agents/`:
-   ```bash
-   touch agents/my-agent.md
-   ```
-
-2. Write the agent file with this frontmatter:
-   ```markdown
-   ---
-   name: my-agent
-   description: >
-     Sub-agent: invoked by the orchestrate flow when [X intent] is detected.
-     [What it does]. Do not invoke directly.
-   model: claude-opus-4-6
-   color: blue
-   effort: medium
-   tools:
-     - AskUserQuestion
-     - Read
-     - Bash
-   skills:
-     - skill-one
-     - skill-two
-   ---
-
-   Agent orchestration instructions...
-   ```
-
-   **Important:** All agents in this plugin are sub-agents, routed by the `orchestrate` skill.
-   Register new agents in its Route table, use a model alias (`opus`/`sonnet`/`haiku`/`inherit`),
-   and keep `node --test scripts/*.test.mjs` green (it enforces references and size budgets).
-
-3. Use the `skills` frontmatter field to preload skills. This ensures skills execute inline in the agent's context rather than being delegated to a subagent.
-
-> **Note:** If you want the workflow to also be available as a `/` command, create a matching skill under `skills/my-agent/SKILL.md` with `allowed-tools` instead of `tools` and the same body. Both files can coexist — the agent handles auto-selection, the skill handles direct invocation.
 
 ---
 
@@ -567,6 +490,5 @@ ai-toolbox/
 |---|---|---|
 | `nkn` | stdio | Local SQLite-backed project memory for recall and user-confirmed learn operations |
 | `github` | HTTP | GitHub repository operations via the Copilot MCP endpoint |
-| `clickup` | HTTP | ClickUp task management — read tickets, create tasks and subtasks |
 
 The MCP configuration is automatically picked up by Claude Code as a project-scoped config. Tokens are read from environment variables — never committed to the repo.

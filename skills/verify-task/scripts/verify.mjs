@@ -6,8 +6,11 @@
 // otherwise from well-known package.json scripts (types, lint, format, test, build).
 // Usage: node verify.mjs [--cwd <dir>] [--json]
 // Exit: 0 pass · 1 fail · 2 no checks found (unverifiable is never a pass).
+// Each CLI run stamps the verdict and the working-tree fingerprint it verified into the git dir,
+// so the Stop hook (hooks/report-guard.mjs) can tell whether verification ran on the final diff.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -82,6 +85,46 @@ export function formatReport(report) {
   return lines.join("\n");
 }
 
+/**
+ * Tree id of the whole working tree (tracked changes + untracked, .gitignore honored), via a
+ * throwaway copy of the index so the user's staging area is never touched. Null outside git.
+ * @param {string} cwd
+ */
+export function treeFingerprint(cwd) {
+  const git = (args, env = {}) => spawnSync("git", args, { cwd, encoding: "utf-8", env: { ...process.env, ...env } });
+  const realIndex = git(["rev-parse", "--path-format=absolute", "--git-path", "index"]);
+  if (realIndex.status !== 0) return null;
+  const index = path.join(os.tmpdir(), `ai-toolbox-index-${process.pid}-${Date.now()}`);
+  try {
+    // Copying the real index keeps its stat cache, so `add -A` only rehashes changed files.
+    if (fs.existsSync(realIndex.stdout.trim())) fs.copyFileSync(realIndex.stdout.trim(), index);
+    const env = { GIT_INDEX_FILE: index };
+    if (git(["add", "-A"], env).status !== 0) return null;
+    const tree = git(["write-tree"], env);
+    return tree.status === 0 ? tree.stdout.trim() : null;
+  } finally {
+    fs.rmSync(index, { force: true });
+  }
+}
+
+/** Where the last verification stamp lives (inside the git dir, so it is never part of the diff). */
+export function stampPath(cwd) {
+  const run = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-path", "ai-toolbox-verify.json"], { cwd, encoding: "utf-8" });
+  return run.status === 0 ? run.stdout.trim() : null;
+}
+
+/** @param {string} cwd @returns {{status: string, tree: string, at: string} | null} */
+export function readStamp(cwd) {
+  const file = stampPath(cwd);
+  return file ? readJson(file) : null;
+}
+
+function writeStamp(cwd, status) {
+  const file = stampPath(cwd);
+  const tree = file && treeFingerprint(cwd);
+  if (tree) fs.writeFileSync(file, JSON.stringify({ status, tree, at: new Date().toISOString() }));
+}
+
 function packageManager(cwd) {
   if (fs.existsSync(path.join(cwd, "pnpm-lock.yaml"))) return "pnpm";
   if (fs.existsSync(path.join(cwd, "yarn.lock"))) return "yarn";
@@ -102,6 +145,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   const cwdAt = args.indexOf("--cwd");
   const cwd = path.resolve(cwdAt >= 0 ? args[cwdAt + 1] : process.cwd());
   const report = runChecks(cwd);
+  writeStamp(cwd, report.status);
   process.stdout.write(`${args.includes("--json") ? JSON.stringify(report, null, 2) : formatReport(report)}\n`);
   process.exit(report.status === "pass" ? 0 : report.status === "fail" ? 1 : 2);
 }

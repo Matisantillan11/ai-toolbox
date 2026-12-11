@@ -1,12 +1,12 @@
 {
   "description": "AI Toolbox lifecycle hooks for Claude Code.",
   "hooks": {
-    "UserPromptSubmit": [
+    "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'ai-toolbox: use the orchestrate skill for code-change requests (plan > implement > verify > correct > done); answer questions and trivial edits directly.'"
+            "command": "echo 'ai-toolbox: tag code-change work with a line [ai-toolbox] intent=<intent> (new_feature, quick_task, implementation, refactor, bug_fix, design_component, design_system, code_review, knowledge_management, unknown) so token usage is attributed to it. When a task teaches something the next session would otherwise relearn (a convention, a gotcha, a decision), record it: in the project docs if the project keeps conventions there, else with nkn_learn (project: the repo directory name, or shared for cross-project lessons).'"
           }
         ]
       }
@@ -22,13 +22,42 @@
       }
     ],
     "SubagentStop": [
-      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/token-collector.mjs\"" }] }
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/token-collector.mjs\""
+          }
+        ]
+      }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/token-collector.mjs\"" }] }
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/report-guard.mjs\""
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/token-collector.mjs\""
+          }
+        ]
+      }
     ],
     "SessionEnd": [
-      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/token-collector.mjs\"" }] }
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/token-collector.mjs\""
+          }
+        ]
+      }
     ]
   }
 }

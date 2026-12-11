@@ -1,7 +1,7 @@
 {
   "name": "ai-toolbox",
-  "version": "2.0.0",
-  "description": "A curated set of skills and agents for software teams. Covers accessibility auditing, code review, project initialization, design system management, and an end-to-end feature planning workflow backed by ClickUp.",
+  "version": "3.0.0",
+  "description": "A curated set of skills and hooks for software teams. Covers accessibility auditing, code review, project initialization, design system management, and an end-to-end feature planning workflow kept in the GitHub repo.",
   "author": {
     "name": "Matias Santillan",
     "email": "matias1.santillan@gmail.com",
@@ -14,11 +14,10 @@
     "ai",
     "toolbox",
     "skills",
-    "agents",
     "code-review",
     "accessibility",
     "planning",
-    "clickup",
+    "github",
     "design-system",
     "mcp"
   ],
@@ -26,8 +25,8 @@
   "hooks": "./hooks/codex-hooks.json",
   "interface": {
     "displayName": "AI Toolbox",
-    "shortDescription": "Skills and agents for software teams",
-    "longDescription": "A curated set of skills and agents for software teams. Covers accessibility auditing, code review, project initialization, design system management, and an end-to-end feature planning workflow backed by ClickUp. Includes a Neural Knowledge Network (NKN) MCP server for persistent architectural decisions.",
+    "shortDescription": "Skills and hooks for software teams",
+    "longDescription": "A curated set of skills and hooks for software teams. Covers accessibility auditing, code review, project initialization, design system management, and an end-to-end feature planning workflow kept in the GitHub repo. Includes a Neural Knowledge Network (NKN) MCP server for persistent architectural decisions.",
     "developerName": "Matias Santillan",
     "category": "Productivity",
     "capabilities": [

@@ -1,58 +1,57 @@
 ---
 name: orchestrate
-description: Entry point for ai-toolbox code-change work. Classifies the request, loads project context and memory once, and drives plan → implement → verify → correct → done through the specialist agents, ending at an uncommitted, verified diff. Use for features, tasks, refactors, bug fixes and design-system work; answer questions and trivial edits directly instead.
-allowed-tools: Read Bash AskUserQuestion mcp__ai__toolbox__nkn_recall mcp__ai__toolbox__nkn_learn mcp__ai__toolbox__nkn_update mcp__ai__toolbox__nkn_delete mcp__clickup__clickup_get_task
-effort: medium
+description: Entry point for ai-toolbox code-change work — features, tasks, refactors, bug fixes, UI components and design-system work. Takes a request to an uncommitted, verified diff the user reviews and commits. Questions, lookups and one-line edits don't need it.
+allowed-tools: Read Grep Glob Edit Write Bash AskUserQuestion mcp__ai__toolbox__nkn_recall mcp__ai__toolbox__nkn_learn mcp__ai__toolbox__nkn_update mcp__ai__toolbox__nkn_delete
 ---
 
 # orchestrate
 
-Run this in the session the user talks to — it delegates, so it must not run inside a subagent (Claude Code subagents cannot spawn subagents). Never write implementation code here.
+**Goal:** the change the user asked for, implemented in the working tree, verified against the project's own checks, left uncommitted. The user reviews, commits and opens the PR with their own tooling — that is why nothing here commits, pushes or stages (the guard hook blocks it regardless).
 
-## 1. Classify
+## Tag the work
 
-One of `new_feature | quick_task | implementation | refactor | bug_fix | design_system | design_component | code_review | knowledge_management | unknown`. Then write on its own line `[ai-toolbox] intent=<intent>` (usage is tagged from it; never for a guess) and repeat it as the first line of every delegation prompt.
+Once you know what kind of request it is, write on its own line `[ai-toolbox] intent=<intent>` — one of `new_feature | quick_task | implementation | refactor | bug_fix | design_system | design_component | code_review | knowledge_management | unknown`. Token usage is grouped by it, and the report guard (below) uses it to know a code change is underway; skip it when you're unsure rather than guess.
 
-Questions, lookups and one-line edits are `unknown`: handle them directly, without the steps below.
+## Context
 
-## 2. Context — load once, pass down
+The project's `AGENTS.md` (or `CLAUDE.md`) says how the repo works; read it once. `nkn_recall` (`project: <repo dir name>`, a few key terms) returns past decisions and cross-project lessons — worth it when the task touches conventions, architecture or an area with history. A mentioned GitHub issue (`gh issue view <n> --comments`) and any spec or plan for it under `docs/` are the requirements; read them before planning.
 
-- `PROJECT_CONTEXT`: the repo-root `AGENTS.md` (else `CLAUDE.md`). Sub-agents get it in the payload and read further docs only where it routes them.
-- `NKN_CONTEXT`: `nkn_recall { term: <2–4 key terms>, project: <repo root directory name> }` (also returns `shared` lessons). Keep only relevant hits; never print them.
-- A mentioned ClickUp ticket: fetch it (optional input; everything works without ClickUp).
-- Code changes: `git checkout -b <ticket-id-or-type>/<slug>` from the current branch.
+Working on a branch keeps the user's base branch clean: if on the default branch, create `<issue-number-or-type>/<slug>` first.
 
-Pass each hop only what it needs: the SDD goes to the implementer and verifier only; gates get the diff, never the SDD.
+## Getting to the diff
 
-## 3. Route
+Judge how much process the request needs; these skills are there when they help:
 
-| Intent | Flow |
-|---|---|
-| quick_task, implementation, refactor | **plan** plan-expert-agent (skip if an SDD exists) → **loop** |
-| bug_fix | bug-fix-agent `mode: reproduce` (stop if it can't reproduce — never fix blind) → **loop** with bug-fix-agent `mode: fix` as the implementer |
-| new_feature | feature-discovery-agent (spec + user LGTM) → plan-expert-agent (SDD + user confirmation) → **loop** |
-| design_system | design-system-setup-agent |
-| design_component | component-scout-agent → user approves proposal → **loop** (implementer gets the proposal as SDD; POCs stay in `_pocs/`) → a11y-auditor |
-| code_review | code-review skill on the uncommitted changes |
-| knowledge_management | NKN tools directly |
+- **Unclear requirements** → `feature-discovery`. Building the wrong thing is the most expensive failure.
+- **Non-trivial or multi-area change** → `plan-expert` for a short design and acceptance criteria the user confirms. The acceptance criteria are what verification checks later, so a change without them has nothing concrete to be verified against. Small changes can state 2–3 criteria inline instead.
+- **Bug** → reproduce it with a failing test before changing production code, then make the smallest fix on the root-cause path. A fix you never saw fail can't be shown to work. If it won't reproduce, stop and say what you tried.
+- **UI component or POC** → `component-scout` first, so you reuse before you build; the user approves its proposal.
+- **Design system setup or audit** → `design-system-setup`.
+- **Review only** → `code-review`.
 
-**loop** (max 3 correction rounds):
-1. **implement** — implement-task-agent with `SDD`, `branch`, `PROJECT_CONTEXT`, `NKN_CONTEXT`.
-2. **verify** — verify-task-agent with `diff_scope: working_tree` and the SDD. Its checks come from a script; it never judges them.
-3. **gates** — on PASS: security-auditor, plus a11y-auditor at WCAG AA when UI changed, in parallel, read-only on the uncommitted diff.
-4. **correct** — any verify `blocking_issues` or blocking gate finding → back to step 1 with only those issues. After 3 rounds, stop and report what is still failing.
-5. **done** — report branch, files, and the verification summary. The change stays uncommitted: the user reviews, commits and opens the PR with the project's own tooling.
+Match the surrounding code's patterns, naming and test style; reuse existing helpers. Stay inside the agreed scope and surface anything that would grow it.
 
-Nothing in this flow commits, pushes, stages, or opens a PR (the guard hook blocks it anyway).
+**Sub-agents** are yours to use when they pay off: independent pieces that can run in parallel, or a wide search/read whose detail you don't need in your own context. Give each one the goal, what it may touch, and what to return. Don't delegate what you'd redo anyway — a hand-off that duplicates your own lookups only adds cost.
 
-**Workflow mode (Claude Code, when the Workflow tool is available):** run the same flow as a workflow — `ai-toolbox:deliver-task` (args: intent, request, ticketId, sdd, branch, baseBranch, nknContext, projectContext), `ai-toolbox:bug-fix` (request, ticketId, branch, baseBranch, nknContext, projectContext), `ai-toolbox:design-system` (request, mode, approvedProposal, branch, nknContext, projectContext). Results: `done`/`ready_for_review` → report; `needs_input` → ask, relaunch with answers appended to `request` (pass back `sdd`); `needs_approval` → show proposal, relaunch with `{ approvedProposal, mode, branch }`; `blocked` → report stage and findings.
+## Done means verified
 
-Elsewhere (Codex, OpenCode, Antigravity) run the same hops sequentially.
+Run `verify-task` once on the finished change — it runs the project's checks through a script and checks the acceptance criteria. On failure, fix the specific failures and verify again; after 3 rounds stop and report what still fails rather than loop. Add `security-auditor` when the change touches auth, input handling, secrets or dependencies, and `a11y-auditor` when it changes UI.
 
-## 4. Memory closeout
+End with this report — the Stop hook checks these sections exist and that verification ran on the final diff (it also applies to untagged turns that edit code):
 
-After a task is done, decide without asking:
-- **Project conventions** (structure, naming, patterns): if the project's instructions say where conventions are recorded, add them there as part of the diff. Otherwise `nkn_learn` with `project: <repo dir name>`.
-- **Lessons that apply beyond this repo** (tool gotchas, cross-project patterns): `nkn_learn` with `project: "shared"`.
-- A recalled entry that was overridden or is outdated: `nkn_update` / `nkn_delete`.
-- Skip trivial or mechanical work. Name the files a decision is about in its text.
+```
+## Changes
+<branch · files changed and why, one line each>
+## Verification
+<verify.mjs output verbatim · code-review / audit verdicts>
+## Acceptance criteria
+<✅ / ⚠️ / ❌ each criterion — file:line evidence>
+## Open risks
+<what wasn't checked, follow-ups, or "None">
+## Memory
+<what you recorded and where (project docs / nkn_learn / nkn_update), or "Nothing new">
+```
+
+## Memory
+
+Before the report, keep what the next session would otherwise relearn, without asking — the report's `## Memory` section says what you kept: project conventions go where the project records them (else `nkn_learn` with the repo name); lessons that apply beyond this repo go to `nkn_learn` with `project: "shared"`; outdated recalled entries get `nkn_update` / `nkn_delete`. Skip it for mechanical work.

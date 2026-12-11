@@ -1,164 +1,28 @@
 ---
 name: plan-expert
-description: Plans how to execute a task or feature by producing a Software Design Document (SDD) and breaking the work into detailed, actionable subtasks. Accepts a ClickUp ticket ID or a free-form description. If a ticket is provided, fetches it via ClickUp MCP and creates subtasks directly on the ticket. If a description is provided, creates a temporary local task list. The SDD is returned as a first-class artifact for downstream agents.
-argument-hint: [--ticket-id <id>] [--description "<text>"]
-allowed-tools: Read Grep Glob Bash AskUserQuestion mcp__clickup__clickup_get_task mcp__clickup__clickup_create_task mcp__clickup__clickup_get_workspace_hierarchy TaskCreate TaskUpdate
-effort: medium
+description: Turns a GitHub issue, spec or description into a short design (SDD) with verifiable acceptance criteria and, when the work is big enough, ordered subtasks — written as a Markdown plan in the repo so it is reviewed and versioned with the code. Use before non-trivial or multi-area changes.
+argument-hint: [--issue <number>] [--description "<text>"]
+allowed-tools: Read Grep Glob Bash Write AskUserQuestion
 ---
 
 # plan-expert
 
-**Role:** Senior Technical Architect. Turn a ticket or description into an **SDD** plus ordered subtasks detailed enough for any engineer to implement each one without further clarification.
+A plan exists so the user can agree on the approach before code is written, and so "done" has a concrete definition that `verify-task` can check. Size it to the work: a two-file change needs a few lines; a cross-cutting feature needs the full design.
 
-Usage: `/plan-expert [--ticket-id <id>] [--description "<text>"]` — with both, the description narrows/extends the ticket.
+**Input:** a description, a GitHub issue (`--issue`, read with `gh issue view <n> --comments`), a spec under `docs/specs/`, or a combination (the description narrows the rest). Nothing given → ask what to plan.
 
-## Step 1 — Resolve input
+**Ground it in the code.** Read the project instructions and the area the change touches — existing patterns, shared utilities, naming, tests — so the plan fits the codebase instead of an imagined one. Don't invent details: mark real ambiguity as `⚠️ Clarify: <question>` and ask.
 
-Parse `$ARGUMENTS` for `--ticket-id` and `--description`.
+**The SDD** covers what applies, and says `N/A` for the rest so a reader knows it was considered:
 
-- **A — neither:** `AskUserQuestion` (header "Plan Expert", question "What do you want to plan?", free-form). Use the answer as `--description`.
-- **B — `--ticket-id`:** `mcp__clickup__clickup_get_task { task_id: "<ticket-id>" }`; extract `name`, `description`, `status`, `assignees`, existing `subtasks` (avoid duplicating them). On failure: "Could not fetch ticket `<id>`. Please check the ID or verify ClickUp MCP access." and stop.
-- **C — `--description` only:** use it directly.
-- **D — both:** fetch as in B; the description overrides/narrows the ticket scope. Note both sources.
+- **Overview** — what changes, why, user-facing impact
+- **Architecture** — where it fits, structural decisions
+- **Data model / Interface contracts** — schema, endpoints, props, errors
+- **Security & validation** — trust boundaries, authz, sensitive data
+- **Acceptance criteria** — each verifiable by reading code or running a command, without asking anyone. This is the section verification depends on most.
+- **Out of scope** — what this deliberately doesn't do
+- **Testing strategy**
 
-## Step 2 — Analyze
+**Subtasks**, when the work is more than one sitting: ordered foundational → dependent, each a `- [ ]` checkbox with context, what and where, its own acceptance criteria, and dependencies — enough that someone could pick it up cold. More than ~10 suggests splitting the work.
 
-1. Goal: one sentence — what must be true when done.
-2. Concerns: include only the areas that apply — Backend/API, Frontend/UI, Database, Auth, Integrations, Testing, Infrastructure/DevOps, Documentation, Security, Performance.
-3. Explore with Grep/Glob/Read: files/modules touched, existing patterns, shared utilities, naming conventions. Read project instructions — use `PROJECT_CONTEXT` if the caller passed it; otherwise read `AGENTS.md` at the project root, or `CLAUDE.md` if `AGENTS.md` does not exist — and `DESIGN.md` if present.
-
-## Step 3 — SDD
-
-Every field is required; write `N/A` if a section does not apply — never omit it.
-
-```
-## Software Design Document: <feature title>
-
-### Overview
-<One paragraph: what it does, why, user-facing impact.>
-
-### Architecture
-<How it fits the system, layers involved, structural decisions.>
-
-### Data Model
-<New entities, modified fields, schema changes, migration notes — or N/A.>
-
-### Interface Contracts
-<API endpoints (method, path, request, response, errors); UI component props/state — or N/A.>
-
-### Integration Points
-<External services, SDKs, shared internal utilities used or modified — or N/A.>
-
-### Security & Validation
-<Input validation, authn/authz, data sensitivity — or N/A.>
-
-### System-Level Acceptance Criteria
-- [ ] <Verifiable without asking questions — checked by verify-task-agent after implementation>
-
-### Out of Scope
-<Specific exclusions.>
-
-### Testing Strategy
-<Unit / integration / E2E and against which components or flows.>
-```
-
-## Step 4 — Present SDD and subtask plan
-
-Every subtask must use this template with all 8 sections, in order; write `N/A` (or `None` for Depends on) when empty — never skip, merge, or summarize a section. Show the full SDD first, then:
-
-```
-## Subtask Breakdown
-
-**Goal:** <one-sentence objective>
-**Scope:** <concern areas from Step 2>
-**Subtasks:** <count>
-
-### Subtask N — <imperative title starting with a verb>
-
-#### Context
-<Why it exists and how it fits the SDD; cite the SDD section.>
-
-#### What to implement
-<Unambiguous detail; bullets for multi-part work.>
-
-#### Where
-<File paths, modules, layers — aligned with SDD Architecture / Data Model.>
-
-#### Acceptance criteria
-- [ ] <Specific, testable criterion>
-
-#### Out of scope
-<What this subtask must NOT do, or N/A.>
-
-#### Depends on
-<"Subtask N — <title>" per blocker, or None.>
-
-#### Technical notes
-<Hints, edge cases, gotchas, prior art, or N/A.>
-
-#### Definition of done
-- [ ] Implementation satisfies all acceptance criteria above
-- [ ] Relevant unit or integration tests written and passing
-- [ ] No new lint, type, or build errors introduced
-- [ ] Code reviewed and approved by at least one teammate
-- [ ] Any new public API or behavior is documented (inline or in relevant docs)
-```
-
-Order foundational → dependent (data → logic → API → UI → tests → docs). Aim for 4–10 subtasks; if larger, recommend splitting into separate tickets. Then ask "Does this design and plan look correct? Should I proceed to create the subtasks?" and wait for confirmation.
-
-## Step 5 — Write subtasks
-
-Each `description`/body is the complete rendered template — all 8 sections in order: Context, What to implement, Where, Acceptance criteria, Out of scope, Depends on, Technical notes, Definition of done.
-
-**Ticket (B or D):** get the parent's `list` for `list_id`; store the SDD as a comment or prepend it to the parent description if not already present. Create subtasks 1 → N:
-```
-mcp__clickup__clickup_create_task { list_id: "<parent list>", name: "<subtask title>", description: "<full 8-section body>", parent: "<ticket-id>" }
-```
-Report:
-```
-## Plan Complete
-
-### Software Design Document
-<full SDD>
-
-### Subtasks Created
-✅ Subtask 1 — <title> (id: ...)
-...
-
-All subtasks have been added to ticket <ticket-id>.
-```
-
-**Description only (C):** `TaskCreate` per subtask (title = subtask title, body = full template). Report:
-```
-## Plan Complete
-
-### Software Design Document
-<full SDD>
-
-### Task List Created (local)
-✅ Task 1 — <title>
-...
-
-These tasks are local to this session. To persist them to ClickUp, run
-`/plan-expert --ticket-id <id>` with an existing ClickUp ticket.
-```
-
-## Return value
-
-When invoked by `plan-expert-agent`, return this before any other output:
-```yaml
-SDD: <full SDD text from Step 3>
-subtask_list:
-  - id: <created task id or local id>
-    title: <subtask title>
-TICKET_ID: <ticket-id if available, otherwise null>
-```
-
-## Constraints
-
-- A task (ClickUp or local) missing any of the 8 sections must not be created.
-- The SDD is mandatory, even for small tasks.
-- Never invent details; mark ambiguity as `⚠️ Clarify: <question>` in the SDD or subtask.
-- Skip work already marked done in existing ticket subtasks.
-- Never skip the confirmation between Step 4 and Step 5.
-- If the ticket is done/closed, warn first: "This ticket appears to be already closed. Do you still want to create subtasks on it?"
+**Confirm, then write it to the repo.** Show the plan and wait for the user's go-ahead. Then save it where the project's instructions say plans live, else `docs/plans/YYYY-MM-DD-<slug>.md`; if a plan for the same work already exists, update it instead of adding a second. Put the source (issue URL, spec path, or the original request) at the top; when planning from an issue, offer to comment the plan's path on it so the issue links to the plan. The file stays uncommitted with the rest of the change, so the plan is reviewed and versioned alongside the code it describes, and later sessions can read it instead of re-deriving it. Report the path.

@@ -56,6 +56,7 @@ function usageFields(usage) {
   return {
     model: usage.model,
     models: usage.models,
+    skills: usage.skills,
     inputTokens: usage.inputTokens,
     cacheReadTokens: usage.cacheReadTokens,
     cacheCreationTokens: usage.cacheCreationTokens,
@@ -99,6 +100,7 @@ export function collectSession({ transcriptPath, cwd, sessionId: hintedSessionId
       cwd: turnCwd,
       gitBranch: turn.gitBranch,
       agentName: "main",
+      description: turn.summary,
       clientVersion: turn.clientVersion,
       ...usageFields(turn),
     });

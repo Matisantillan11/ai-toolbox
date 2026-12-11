@@ -3,9 +3,8 @@
 
 Supports two modes:
 
-1. **Legacy (default):** copies skills into ``<project>/.agents/skills/`` and
-   exports agents as TOML into ``<project>/.codex/agents/``. This is the
-   per-project approach used before Codex had plugin support.
+1. **Legacy (default):** copies skills into ``<project>/.agents/skills/``.
+   This is the per-project approach used before Codex had plugin support.
 
 2. **Plugin (``--plugin``):** installs ai-toolbox as a native Codex plugin
    so it is available across all projects. Creates a local marketplace at
@@ -125,52 +124,32 @@ def toml_multiline(value: str) -> str:
     return f'"""\n{escaped}\n"""'
 
 
-def export_agents(source_dir: Path, target_dir: Path) -> None:
-    agents_dir = source_dir / "agents"
-    target_dir.mkdir(parents=True, exist_ok=True)
+# The toolbox no longer ships sub-agents (Claude delegates on its own); remove ones earlier versions installed.
+LEGACY_AGENTS = (
+    "bug-fix-agent", "component-scout-agent", "design-system-setup-agent", "feature-discovery-agent",
+    "implement-task-agent", "orchestrator-agent", "plan-expert-agent", "verify-task-agent",
+)
 
-    print("\n🤖 Installing Codex agents...")
-    for agent_path in sorted(agents_dir.glob("*.md")):
-        content = agent_path.read_text(encoding="utf-8")
-        frontmatter, body = split_frontmatter(content)
 
-        name = parse_frontmatter_value(frontmatter, "name") or agent_path.stem
-        description = parse_frontmatter_value(frontmatter, "description") or f"Codex agent export for {name}"
-
-        developer_instructions = (
-            "Codex compatibility note:\n"
-            "- This exported agent intentionally does not pin a model.\n"
-            "- AI Toolbox skills are installed separately under .agents/skills. Load or invoke only the ones that fit the task.\n"
-            "- The ai-toolbox NKN MCP should be configured in .codex/config.toml for Codex sessions.\n\n"
-            + body.strip()
-        )
-
-        target_path = target_dir / f"{name}.toml"
-        target_path.write_text(
-            "\n".join(
-                [
-                    f'name = "{name}"',
-                    f'description = {toml_multiline(description)}',
-                    f'developer_instructions = {toml_multiline(developer_instructions)}',
-                    "",
-                ]
-            ),
-            encoding="utf-8",
-        )
-        print(f"  ✅ Installed agent: {name}")
+def remove_legacy_agents(target_dir: Path) -> None:
+    for name in LEGACY_AGENTS:
+        legacy = target_dir / f"{name}.toml"
+        if legacy.exists():
+            legacy.unlink()
+            print(f"  🧹 Removed legacy agent: {name}")
 
 
 def install_legacy(source_dir: Path) -> None:
-    """Per-project install: skills -> .agents/skills, agents -> .codex/agents."""
+    """Per-project install: skills -> .agents/skills."""
     target_project_dir = Path.cwd()
 
     print(f"🚀 Installing AI Toolbox into Codex (legacy mode) at {target_project_dir}")
 
     copy_skills(source_dir, target_project_dir / ".agents" / "skills")
-    export_agents(source_dir, target_project_dir / ".codex" / "agents")
+    remove_legacy_agents(target_project_dir / ".codex" / "agents")
 
     print("\n🎉 Codex legacy installation complete.")
-    print("👉 Codex will load skills from .agents/skills and custom agents from .codex/agents.")
+    print("👉 Codex will load skills from .agents/skills.")
 
 
 # ---------------------------------------------------------------------------
@@ -266,13 +245,9 @@ def _copy_plugin_files(source_dir: Path, dest_dir: Path) -> None:
             shutil.rmtree(dest_skills)
         shutil.copytree(skills_src, dest_skills)
 
-    # agents/ (Codex can reference these)
-    agents_src = source_dir / "agents"
-    if agents_src.exists():
-        dest_agents = dest_dir / "agents"
-        if dest_agents.exists():
-            shutil.rmtree(dest_agents)
-        shutil.copytree(agents_src, dest_agents)
+    # agents/ is no longer shipped; drop a copy left by an earlier version
+    if (dest_dir / "agents").exists():
+        shutil.rmtree(dest_dir / "agents")
 
     # hooks/ (lifecycle hooks for Codex)
     hooks_src = source_dir / "hooks"

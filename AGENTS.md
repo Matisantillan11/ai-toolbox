@@ -1,5 +1,5 @@
 ----
-For code-change requests, use the ai-toolbox `orchestrate` skill (plan > implement > verify > correct > done, ending at an uncommitted, verified diff). Answer questions and trivial edits directly.
+For code-change requests, use the ai-toolbox `orchestrate` skill: it ends at an uncommitted diff verified by `verify-task`, reported in the format the Stop hook checks. Answer questions and trivial edits directly.
 
 Agents never commit, push, or open PRs; the guard hook blocks it. The user reviews and commits.
 
@@ -9,5 +9,5 @@ Token usage is collected automatically by `hooks/token-collector.mjs`; never rep
 
 The ai-toolbox MCP runs locally via `.mcp.json` (`pnpm --dir <path-to-ai-toolbox>/learn-tool run mcp:start`).
 
-Toolbox development: `node --test scripts/*.test.mjs` and `pnpm --dir learn-tool test` must pass.
+Toolbox development: the checks in `.ai-toolbox/project.json` (toolbox, learn-tool and analytics-tool tests) must pass; `verify.mjs` runs them all.
 ----

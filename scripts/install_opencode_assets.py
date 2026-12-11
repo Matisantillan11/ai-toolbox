@@ -59,7 +59,7 @@ def parse_frontmatter_value(frontmatter: str, key: str) -> str | None:
 
 
 def ensure_source_layout(source_dir: Path) -> None:
-    required_paths = [source_dir / "skills", source_dir / "agents"]
+    required_paths = [source_dir / "skills"]
     for path in required_paths:
         if not path.exists():
             raise FileNotFoundError(f"Missing required path: {path}")
@@ -139,50 +139,28 @@ def render_permission_block() -> list[str]:
         "  skill: allow",
         "  question: allow",
         '  "mcp__ai__toolbox__*": allow',
-        '  "mcp__clickup__*": allow',
         '  "mcp__github__*": allow',
     ]
 
 
-def export_agents(source_dir: Path, target_agents_dir: Path) -> None:
-    agents_dir = source_dir / "agents"
-    target_agents_dir.mkdir(parents=True, exist_ok=True)
+# The toolbox no longer ships sub-agents (Claude delegates on its own); remove ones earlier versions installed.
+LEGACY_AGENTS = (
+    "bug-fix-agent", "component-scout-agent", "design-system-setup-agent", "feature-discovery-agent",
+    "implement-task-agent", "orchestrator-agent", "plan-expert-agent", "verify-task-agent",
+)
 
-    print("\n🤖 Installing OpenCode agents...")
-    for agent_path in sorted(agents_dir.glob("*.md")):
-        content = agent_path.read_text(encoding="utf-8")
-        frontmatter, body = split_frontmatter(content)
 
-        description = parse_frontmatter_value(frontmatter, "description") or (
-            f"OpenCode export of {agent_path.stem} from ai-toolbox"
-        )
-        color = COLOR_MAP.get(parse_frontmatter_value(frontmatter, "color") or "", "primary")
-
-        file_name = agent_path.name
-        mode = "all" if file_name == "orchestrator-agent.md" else "subagent"
-
-        exported_frontmatter = [
-            "---",
-            f"description: {json.dumps(description)}",
-            f"mode: {mode}",
-            f"color: {json.dumps(color)}",
-            *render_permission_block(),
-            "---",
-            "",
-            "OpenCode compatibility note:",
-            "- This agent intentionally does not pin a model.",
-            "- AI Toolbox skills are available separately; load only the ones that fit the task.",
-            "",
-        ]
-
-        target_path = target_agents_dir / file_name
-        target_path.write_text("\n".join(exported_frontmatter) + body, encoding="utf-8")
-        print(f"  ✅ Installed agent: {agent_path.stem}")
+def remove_legacy_agents(target_agents_dir: Path) -> None:
+    for name in LEGACY_AGENTS:
+        legacy = target_agents_dir / f"{name}.md"
+        if legacy.exists():
+            legacy.unlink()
+            print(f"  🧹 Removed legacy agent: {name}")
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Install AI Toolbox skills and agents into OpenCode."
+        description="Install AI Toolbox skills and plugins into OpenCode."
     )
     parser.add_argument(
         "--global",
@@ -209,7 +187,7 @@ def main() -> None:
     print(f"🚀 Installing AI Toolbox into OpenCode at {install_label}")
 
     copy_skills(source_dir, target_root / "skills")
-    export_agents(source_dir, target_root / "agents")
+    remove_legacy_agents(target_root / "agents")
     copy_plugins(source_dir, target_root / "plugins")
 
     print("\n🎉 OpenCode installation complete.")

@@ -69,6 +69,14 @@ function IntentBadge({ intent }: { intent: string | null }) {
   )
 }
 
+function SessionSummary({ session }: { session: SessionUsage }) {
+  return session.summary ? (
+    <span className="block max-w-80 truncate text-xs text-muted-foreground" title={session.summary}>
+      {session.summary}
+    </span>
+  ) : null
+}
+
 function SessionIntents({ session }: { session: SessionUsage }) {
   return (
     <div className="flex min-w-28 flex-wrap gap-1">
@@ -132,6 +140,7 @@ const columns: ColumnDef<SessionRow>[] = [
       <div className="flex flex-col gap-1">
         <span className="font-medium">{row.original.project}</span>
         <span className="text-xs text-muted-foreground">{row.original.client}</span>
+        <SessionSummary session={row.original} />
       </div>
     ),
   },
@@ -220,9 +229,11 @@ function matchesSearch(session: SessionUsage, query: string) {
     session.sessionId,
     session.project,
     session.client,
+    session.summary ?? "",
     ...session.runs.flatMap((run) => [
       run.agentName,
       run.description ?? "",
+      ...run.skills,
       run.model ?? "",
       run.gitBranch ?? "",
     ]),
@@ -247,6 +258,15 @@ function RunLabel({ run }: { run: UsageRun }) {
         <span className="max-w-72 truncate text-xs text-muted-foreground" title={run.description}>
           {run.description}
         </span>
+      ) : null}
+      {run.skills.length ? (
+        <div className="flex flex-wrap gap-1">
+          {run.skills.map((skill) => (
+            <Badge key={skill} variant="secondary" className="font-mono text-[10px]">
+              {skill}
+            </Badge>
+          ))}
+        </div>
       ) : null}
     </div>
   )
@@ -554,6 +574,7 @@ export function SessionsTable({ data }: SessionsTableProps) {
                       <p className="text-sm text-muted-foreground">
                         {formatDate(session.startedAt)} · {session.client}
                       </p>
+                      <SessionSummary session={session} />
                     </div>
                     <SessionIntents session={session} />
                   </div>

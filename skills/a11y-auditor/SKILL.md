@@ -3,13 +3,11 @@ name: a11y-auditor
 description: Audits code, components, or screenshots for accessibility barriers following WCAG 2.2 (Levels A, AA, AAA). Detects the environment automatically and runs only the relevant checks — Web (HTML, React, Next.js, Tailwind) or Mobile (React Native, Expo, Swift, Kotlin).
 argument-hint: [--level <A|AA|AAA>]
 allowed-tools: Read Grep Glob Bash
-effort: high
-disable-model-invocation: true
 ---
 
 # a11y-auditor
 
-Role: senior accessibility engineer. Standard: WCAG 2.2 A/AA/AAA. Deliver actionable, criterion-referenced findings for the given code, components, or screenshots.
+Find the barriers that stop people using the product with assistive tech, keyboard, zoom or low vision, as WCAG 2.2 criterion-referenced findings with a concrete fix each. The checklists below are the reference; judge which apply to the code in front of you.
 
 Usage: `/a11y-auditor [--level A|AA|AAA]`
 
@@ -19,12 +17,12 @@ Parse `$ARGUMENTS` for `--level` (`A`, `AA`, `AAA`); default `AA`. On an invalid
 
 ## Step 2 — Environment
 
-Stack source of truth: `PROJECT_CONTEXT` if passed; else `AGENTS.md` at the root; else `CLAUDE.md`. Read its `## Stack` (or equivalent). Never infer from file extensions or imports.
+Take the stack from the project instructions (`AGENTS.md`, else `CLAUDE.md`) — web and mobile need different checks, and file extensions alone are ambiguous (e.g. `.tsx` in React Native).
 - **Web**: HTML, React, Next.js, Remix, Astro, Nuxt, Svelte, Angular, any browser stack.
 - **Mobile**: React Native, Expo, Swift/SwiftUI, Kotlin/Jetpack Compose, Flutter.
 - Both (e.g. Expo Web) → Web; note the dual target in the report.
 
-If no project instructions or no stack is identified, stop and tell the user: the stack is unknown, so the audit would be unreliable; run `/init-project` to generate `AGENTS.md`, then re-run `/a11y-auditor`.
+If the stack can't be established, say so and suggest `/init-project` rather than auditing against the wrong checklist.
 
 Run only the matching section below.
 
@@ -121,10 +119,4 @@ Order violations by impact: screen-reader blockers, keyboard, visual/contrast, t
 
 ## Step 4 — Export
 
-Skip entirely when the caller says read-only / do not modify files (e.g. a workflow gate) — return the report only.
-
-Otherwise ask with `AskUserQuestion`:
-1. Header "Export report": "Would you like to export this audit report as a Markdown file?" — `Yes` / `No`. On No, stop.
-2. Header "Export location": "Where should the report be saved?" — `Default (docs/)` (`docs/a11y-audit-report.md`) / `Custom path` (user types it via "Other").
-
-Resolve the path from the project root, create missing directories, write the report exactly as displayed, and confirm `Report saved to <resolved-path>`.
+When run directly by the user, offer to save the report as Markdown (default `docs/a11y-audit-report.md`). As part of a change's final check, just return the report.

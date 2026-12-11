@@ -17,6 +17,8 @@ INSTALL_FAILURES=()
 CHECKBOX_OPTIONS=(claude antigravity opencode codex)
 CHECKBOX_LABELS=(Claude Antigravity OpenCode Codex)
 CHECKBOX_SELECTED=(0 0 0 0)
+# Sub-agents earlier versions installed; cleanup still removes them.
+LEGACY_AGENTS="bug-fix-agent component-scout-agent design-system-setup-agent feature-discovery-agent implement-task-agent orchestrator-agent plan-expert-agent verify-task-agent"
 
 print_help() {
     cat <<'EOF'
@@ -319,16 +321,15 @@ cleanup_opencode_assets() {
 
     log_step "Cleaning OpenCode assets in $target_root..."
 
-    local skill_path skill_name agent_path
+    local skill_path skill_name agent_name
     for skill_path in "$CHECKOUT_DIR"/skills/*; do
         [ -d "$skill_path" ] || continue
         skill_name=$(basename "$skill_path")
         remove_path_if_exists "$target_root/skills/$skill_name"
     done
 
-    for agent_path in "$CHECKOUT_DIR"/agents/*.md; do
-        [ -f "$agent_path" ] || continue
-        remove_file_if_exists "$target_root/agents/$(basename "$agent_path")"
+    for agent_name in $LEGACY_AGENTS; do
+        remove_file_if_exists "$target_root/agents/$agent_name.md"
     done
 }
 
@@ -345,16 +346,14 @@ cleanup_codex_assets() {
     else
         log_step "Cleaning Codex assets in $PROJECT_ROOT..."
 
-        local skill_path skill_name agent_path agent_name
+        local skill_path skill_name agent_name
         for skill_path in "$CHECKOUT_DIR"/skills/*; do
             [ -d "$skill_path" ] || continue
             skill_name=$(basename "$skill_path")
             remove_path_if_exists "$PROJECT_ROOT/.agents/skills/$skill_name"
         done
 
-        for agent_path in "$CHECKOUT_DIR"/agents/*.md; do
-            [ -f "$agent_path" ] || continue
-            agent_name=$(basename "$agent_path" .md)
+        for agent_name in $LEGACY_AGENTS; do
             remove_file_if_exists "$PROJECT_ROOT/.codex/agents/$agent_name.toml"
         done
     fi
@@ -363,7 +362,7 @@ cleanup_codex_assets() {
 cleanup_antigravity_assets() {
     log_step "Cleaning Antigravity assets in $PROJECT_ROOT..."
 
-    local skill_path skill_name agent_path agent_name
+    local skill_path skill_name agent_name
     for skill_path in "$CHECKOUT_DIR"/skills/*; do
         [ -d "$skill_path" ] || continue
         skill_name=$(basename "$skill_path")
@@ -371,11 +370,8 @@ cleanup_antigravity_assets() {
         remove_file_if_exists "$PROJECT_ROOT/.agents/workflows/$skill_name.md"
     done
 
-    for agent_path in "$CHECKOUT_DIR"/agents/*.md; do
-        [ -f "$agent_path" ] || continue
-        agent_name=$(basename "$agent_path" .md)
-        agent_name=${agent_name%-agent}
-        remove_path_if_exists "$PROJECT_ROOT/.gemini/antigravity/knowledge/agent_$agent_name"
+    for agent_name in $LEGACY_AGENTS; do
+        remove_path_if_exists "$PROJECT_ROOT/.gemini/antigravity/knowledge/agent_${agent_name%-agent}"
     done
 }
 

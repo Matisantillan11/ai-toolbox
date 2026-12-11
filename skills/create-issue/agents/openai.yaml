@@ -1,7 +1,7 @@
 interface:
   display_name: "Create Issue"
-  short_description: "Triage and create ClickUp and GitHub issues"
-  default_prompt: "Use $create-issue to create a ticket for this bug."
+  short_description: "Triage and create GitHub issues"
+  default_prompt: "Use $create-issue to open a GitHub issue for this bug."
 
 dependencies:
   tools:

@@ -2,7 +2,6 @@
 name: design-system-docs
 description: Audit a project's design system documentation against the canonical Storybook baseline (Storybook 10, addon-docs + addon-a11y + addon-vitest + Chromatic, Vitest browser project, CSF3 co-located stories with AllVariants and play-function tests, a Foundations MDX page mirroring DESIGN.md). If Storybook exists, produces a scored, file-level gap report. If not, produces an exact setup plan that ends at the baseline.
 allowed-tools: Glob Read Grep Bash
-effort: medium
 ---
 
 # design-system-docs
@@ -19,7 +18,7 @@ Measure the project against [`references/storybook-baseline.md`](references/stor
 
 ## Step 1 — Context
 
-1. Project instructions: `PROJECT_CONTEXT` if passed; else `AGENTS.md`, else `CLAUDE.md`. Note framework, styling, package manager, path alias.
+1. Project instructions: `AGENTS.md`, else `CLAUDE.md`. Note framework, styling, package manager, path alias.
 2. Read `DESIGN.md` if present; check canonical format (YAML front matter with `colors`/`typography`/`rounded`/`spacing`; body Overview → Do's and Don'ts). Missing/off-format → first critical finding: `Run /design-expert`.
 
 ## Step 2 — Detect

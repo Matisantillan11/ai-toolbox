@@ -25,10 +25,11 @@ import { findIntentMarker } from "../analytics/intents.js";
  * @property {number} toolCalls tool_use blocks the model emitted.
  * @property {string | null} model Model that generated the most output.
  * @property {string[]} models Every model seen.
+ * @property {string[]} skills Skills used, in first-use order: Skill tool calls and /slash commands.
  */
 
 /**
- * @typedef {Usage & {promptId: string, sessionId: string | null, startedAt: string | null, endedAt: string | null, intent: string | null, cwd: string | null, gitBranch: string | null, clientVersion: string | null}} TurnUsage
+ * @typedef {Usage & {promptId: string, sessionId: string | null, startedAt: string | null, endedAt: string | null, intent: string | null, cwd: string | null, gitBranch: string | null, clientVersion: string | null, summary: string | null}} TurnUsage
  */
 
 /**
@@ -36,6 +37,28 @@ import { findIntentMarker } from "../analytics/intents.js";
  */
 
 const SYNTHETIC_MODEL = "<synthetic>";
+const SUMMARY_LENGTH = 200;
+
+/**
+ * One-line summary of what a turn asked: the prompt's own text, without the
+ * tagged blocks (system reminders, command wrappers) the client injects.
+ *
+ * @param {object} record The `user` record that opened the turn.
+ * @returns {string | null} Up to SUMMARY_LENGTH characters, or null for a non-text prompt.
+ */
+export function promptSummary(record) {
+  const content = record.message?.content;
+  const text = typeof content === "string"
+    ? content
+    : Array.isArray(content)
+      ? content.filter((block) => block?.type === "text" && typeof block.text === "string").map((block) => block.text).join(" ")
+      : "";
+  const clean = text.replace(/<([a-z][\w-]*)[^>]*>[\s\S]*?<\/\1>/g, " ").replace(/\s+/g, " ").trim();
+  if (!clean) {
+    return null;
+  }
+  return clean.length > SUMMARY_LENGTH ? `${clean.slice(0, SUMMARY_LENGTH - 1)}…` : clean;
+}
 
 function num(value) {
   return Number.isFinite(value) ? value : 0;
@@ -105,7 +128,25 @@ function createBucket() {
     startedAt: null,
     endedAt: null,
     intent: null,
+    skills: new Set(),
   };
+}
+
+const COMMAND_PATTERN = /<command-name>\/?([^<\s]+)<\/command-name>/g;
+
+/** Skills a record shows being used: the model's Skill tool calls, or a /command the user typed. */
+function skillsOf(record) {
+  const content = record.message?.content;
+  if (record.type === "user") {
+    const text = typeof content === "string" ? content : Array.isArray(content) ? content.filter((b) => b?.type === "text").map((b) => b.text).join("\n") : "";
+    return [...text.matchAll(COMMAND_PATTERN)].map((m) => m[1]);
+  }
+  if (!Array.isArray(content)) {
+    return [];
+  }
+  return content
+    .filter((block) => block?.type === "tool_use" && block.name === "Skill" && typeof block.input?.skill === "string")
+    .map((block) => block.input.skill);
 }
 
 function touch(bucket, record) {
@@ -127,6 +168,9 @@ function addRecord(bucket, record) {
   const intent = findIntentMarker(textOf(record));
   if (intent) {
     bucket.intent = intent;
+  }
+  for (const skill of skillsOf(record)) {
+    bucket.skills.add(skill);
   }
 
   if (record.type !== "assistant") {
@@ -157,6 +201,7 @@ function summarize(bucket) {
     toolCalls: bucket.toolCalls,
     model: null,
     models: [],
+    skills: [...bucket.skills],
   };
   const outputByModel = new Map();
 
@@ -209,6 +254,7 @@ export function parseSessionTranscript(text) {
           cwd: record.cwd ?? null,
           gitBranch: record.gitBranch ?? null,
           clientVersion: null,
+          summary: promptSummary(record),
         });
       }
       current = record.promptId;
@@ -237,6 +283,7 @@ export function parseSessionTranscript(text) {
       cwd: bucket.cwd,
       gitBranch: bucket.gitBranch,
       clientVersion: bucket.clientVersion,
+      summary: bucket.summary,
       ...summarize(bucket),
     })),
   };

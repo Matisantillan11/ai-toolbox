@@ -25,6 +25,8 @@ export type UsageRun = {
   intent: Intent | null
   model: string | null
   models: string[]
+  /** Skills used: Skill tool calls and /slash commands. */
+  skills: string[]
   inputTokens: number
   cacheReadTokens: number
   cacheCreationTokens: number
@@ -41,6 +43,8 @@ export type SessionUsage = SessionTokenUsage & {
   key: string
   intentList: Intent[]
   hasUntaggedRuns: boolean
+  /** What the session was about: its first prompt, else its first sub-agent's description. */
+  summary: string | null
   runs: UsageRun[]
 }
 
@@ -99,6 +103,7 @@ function ensureAnalyticsSchema() {
       intent TEXT,
       model TEXT,
       models TEXT NOT NULL DEFAULT '[]',
+      skills TEXT NOT NULL DEFAULT '[]',
       input_tokens INTEGER NOT NULL DEFAULT 0,
       cache_read_tokens INTEGER NOT NULL DEFAULT 0,
       cache_creation_tokens INTEGER NOT NULL DEFAULT 0,
@@ -140,6 +145,12 @@ function ensureAnalyticsSchema() {
   sqlite.exec("CREATE INDEX IF NOT EXISTS token_usage_intent_idx ON token_usage(intent);")
   sqlite.exec("CREATE INDEX IF NOT EXISTS token_usage_parent_idx ON token_usage(parent_run_id);")
 
+  // Same migration as analytics-tool/src/analytics/db.js for databases created before skills were tracked.
+  const columns = sqlite.prepare("PRAGMA table_info(token_usage)").all() as { name: string }[]
+  if (!columns.some((column) => column.name === "skills")) {
+    sqlite.exec("ALTER TABLE token_usage ADD COLUMN skills TEXT NOT NULL DEFAULT '[]';")
+  }
+
   initialized = true
 }
 
@@ -147,7 +158,7 @@ function sessionKey(row: { sessionId: string; client: string; project: string })
   return `${row.client}:${row.sessionId}:${row.project}`
 }
 
-function parseModels(value: string): string[] {
+function parseStringList(value: string): string[] {
   try {
     const parsed: unknown = JSON.parse(value)
     return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : []
@@ -179,7 +190,8 @@ function getUsageRuns(): UsageRun[] {
       description: row.description,
       intent: row.intent,
       model: row.model,
-      models: parseModels(row.models),
+      models: parseStringList(row.models),
+      skills: parseStringList(row.skills),
       inputTokens: row.inputTokens,
       cacheReadTokens: row.cacheReadTokens,
       cacheCreationTokens: row.cacheCreationTokens,
@@ -246,6 +258,7 @@ function getSessions(): SessionUsage[] {
         key,
         intentList: (session.intents?.split(",") ?? []).filter(isIntent),
         hasUntaggedRuns: runs.some((run) => run.intent === null),
+        summary: runs.find((run) => run.description)?.description ?? null,
         runs,
       }
     })

@@ -3,12 +3,11 @@ name: component-scout
 description: Grounds design-system work in what already exists. Reads DESIGN.md and the Storybook/Foundations docs, inventories every UI component and POC, classifies the request as component (create or extend a design-system component), poc (compose existing components in _pocs/) or detect (find reusable or duplicated components), maps each need to reuse / extend / new, recommends a composition pattern when it helps, and returns either a reuse report or an implementation proposal with acceptance criteria. Read-only.
 argument-hint: [--mode component|poc|detect] "<request>"
 allowed-tools: Glob Read Grep Bash
-effort: medium
 ---
 
 # component-scout
 
-Decide what is reused, extended, new, and how it is composed — before any UI code. **Read-only: never write files.** Output: a **report** (detect) or a **proposal** (component / poc).
+Decide what is reused, extended, new, and how it is composed — before any UI code, because a duplicate component is cheap to write and expensive to live with. Read-only. Output: a **report** (detect) or a **proposal** (component / poc) the user approves before building.
 
 ## Rules
 
@@ -16,12 +15,11 @@ Decide what is reused, extended, new, and how it is composed — before any UI c
 2. Every inventory row, decision and duplicate warning cites a path.
 3. Tokens only from `DESIGN.md` front matter (`{colors.*}`, `{rounded.*}`, `{typography.*}`), never raw values.
 4. POC proposals never touch the UI component directory, its barrel, or `DESIGN.md`.
-5. When called by a workflow, never call AskUserQuestion; on ambiguous mode/scope return `needs_input` with exact questions.
 
 ## Step 1 — Context
 
 Read whatever exists, in order:
-1. `PROJECT_CONTEXT` if passed (else `AGENTS.md`, else `CLAUDE.md`) — UI directory, path alias, test commands.
+1. `AGENTS.md` (else `CLAUDE.md`) — UI directory, path alias, test commands.
 2. `DESIGN.md` — front matter, `## Components`, `## Do's and Don'ts`.
 3. `FOUNDATIONS.md` / conventions doc — layout, namespacing, `-core` split rules.
 4. `stories/foundations.mdx`, `.storybook/main.*`, `.storybook/preview.*` — story globs, sidebar order.
@@ -46,7 +44,7 @@ Variant axes = `cva` keys (`*-variants.constants.*`) or prop unions. Sub-parts =
 | `detect` | "what can I reuse", "do we have", "find duplicates", "which components" — no build request |
 | `component` | add / create / extend / add a variant to a reusable component; promote a POC |
 
-Explicit `--mode` wins. Conflicting signals (e.g. "build a reusable POC") → `needs_input`: "Should this live in the design system (`components/ui/`) or as a POC in `_pocs/`?"
+Explicit `--mode` wins. Conflicting signals (e.g. "build a reusable POC") → ask: "Should this live in the design system (`components/ui/`) or as a POC in `_pocs/`?"
 
 ## Step 4 — Detect
 
@@ -130,15 +128,4 @@ Output: pattern name, two-sentence rationale, API sketch (TS props + one usage s
 - [ ] <request-specific criteria>
 ```
 
-Keep only criteria that apply to the mode — this section is the contract `verify-task` checks.
-
-### Return shape (when called by an agent)
-
-```
-{ status: "proposal" | "report" | "needs_input",
-  mode: "component" | "poc" | "detect",
-  proposal?: "<full proposal markdown>",
-  report?: "<full report markdown>",
-  branchSlug?: "<kebab-case>",
-  questions?: ["..."] }
-```
+Keep only criteria that apply to the mode — this section is what `verify-task` checks the build against.
