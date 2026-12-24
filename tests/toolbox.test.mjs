@@ -133,7 +133,7 @@ test("hooks: each agent's config wires session context, guard and completion che
   for (const [name, provider] of Object.entries(PROVIDERS).filter(([, p]) => p.hooks)) {
     const { hooks } = JSON.parse(read(provider.hooks))
     const commands = (event) => (hooks[event] ?? []).flatMap((group) => group.hooks.map((h) => h.command))
-    for (const [event, script] of [["SessionStart", "session-start"], ["PreToolUse", "guard"], ["Stop", "report-guard"]]) {
+    for (const [event, script] of [["SessionStart", "session-start"], ["UserPromptSubmit", "orchestrate-nudge"], ["PreToolUse", "guard"], ["Stop", "report-guard"]]) {
       assert.ok(commands(event).some((c) => c.includes(`/hooks/${script}.mjs`)), `${name}: ${event} does not run ${script}.mjs`)
     }
     for (const command of Object.keys(hooks).flatMap(commands)) assert.ok(command.includes(provider.pluginEnv), `${name}: ${command} ignores $${provider.pluginEnv}`)
@@ -145,6 +145,21 @@ test("hooks: SessionStart prints the shared context and nothing else", async () 
   const { SESSION_CONTEXT } = await import("../hooks/session-start.mjs")
   const out = execFileSync("node", [repoPath("hooks/session-start.mjs")], { encoding: "utf-8" })
   assert.equal(out, `${SESSION_CONTEXT}\n`)
+})
+
+test("docs: local Markdown links and the paths AGENTS.md names resolve", () => {
+  for (const doc of ["README.md", "AGENTS.md", "docs/DEVELOP.md"]) {
+    const text = read(doc)
+    for (const [, target] of text.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
+      if (/^[a-z]+:/.test(target)) continue
+      assert.ok(existsSync(repoPath(target)), `${doc} links to missing ${target}`)
+    }
+    for (const [, rel] of text.matchAll(/`((?:docs|scripts|hooks|tests|tools)\/[\w./-]+\.(?:md|mjs|json))`/g)) {
+      // A skill's own `scripts/...` is named relative to that skill (verify-task's scripts/verify.mjs).
+      const found = existsSync(repoPath(rel)) || skills.some((s) => existsSync(repoPath(`skills/${s}/${rel}`)))
+      assert.ok(found, `${doc} names missing ${rel}`)
+    }
+  }
 })
 
 test("one runtime: no Python in the toolbox, and the installer only knows the supported agents", async () => {

@@ -42,6 +42,7 @@ The toolbox is one agent — the session you talk to — using skills, following
 - **Verify** (`skills/verify-task/scripts/verify.mjs`): runs the project's checks and derives PASS/FAIL from exit codes. Checks come from `.ai-toolbox/project.json` (`{"verify": {"<name>": "<command>"}}`) or, for Node projects, the `types`/`lint`/`format`/`test`/`build` package.json scripts. No checks found = unconfigured, never a pass. Each run stamps the verdict and a fingerprint of the working tree it verified into the git dir (`ai-toolbox-verify.json`).
 - **Report guard** (`hooks/report-guard.mjs`, Stop hook for Claude Code and Codex): applies when the session is tagged with a code-change intent and the turn edited files or delegated, and also when nothing is tagged but the turn edited a non-doc file (so skipping `orchestrate` doesn't skip verification). The final message must then contain `## Changes`, `## Verification`, `## Acceptance criteria`, `## Open risks` and `## Memory` (what was recorded for the next session, or "Nothing new"), and the verify stamp must match the current working tree. Otherwise it blocks the stop once with the specific gap; the second stop always goes through, so it can't loop. Disable with `AI_TOOLBOX_GUARD=off`. OpenCode doesn't run it.
 - **Session context** (SessionStart hook, Claude Code and Codex): one short instruction loaded at the start of every session — tag code-change work with its intent, and record lessons in the project docs or NKN. Skills load only when used; this reaches every session.
+- **Orchestrate nudge** (`hooks/orchestrate-nudge.mjs`, UserPromptSubmit hook for Claude Code and Codex): when a prompt looks like engineering work, it adds one line of context telling the agent to start with the `orchestrate` skill. Engineering work here means a GitHub issue, or verbs like fix, implement, refactor or review, in English or Spanish. The nudge is skipped for questions, slash commands and prompts that already name a skill. It never blocks the prompt and keeps no state. OpenCode gets the same instruction on every request from `hooks/opencode/orchestrate-plugin.mjs`.
 - **Evals** (`evals/run.mjs`): runs reference tasks through `claude`, `codex` or `opencode` in throwaway worktrees and scores each with verify plus the task's own acceptance check. `evals/tasks.json` holds reference tasks for this repo (run them before and after a harness change and compare pass rate and tokens); `evals/tasks.example.json` shows the format for your own projects.
 
 Run the toolbox tests with `node --test tests/*.test.mjs`. They need no API keys or agent CLIs. They cover the guard, report guard, verify, installer (into a temporary HOME for each agent), hook wiring for each agent, skill structure, each skill's bundled scripts, and manifest versions. `evals/run.mjs` is the opt-in tier: it drives the real agents and costs tokens. See [docs/DEVELOP.md](docs/DEVELOP.md).
@@ -313,7 +314,7 @@ Copied skills keep only the front matter keys the agent reads (`scripts/provider
 Important:
 - The toolbox ships skills and tools only, no agents. Installs remove the sub-agents earlier versions installed.
 - `--force-clean` removes only AI Toolbox-managed assets for the selected targets before reinstalling.
-- Antigravity is no longer supported. Assets an earlier version installed under `.gemini/` are left in place; delete them by hand.
+- Antigravity is no longer supported. Every install removes what earlier versions put there: the toolbox's knowledge items in `.gemini/antigravity/knowledge/`, its workflow wrappers in `.agents/workflows/`, and the `ai__toolbox` entry in `~/.gemini/antigravity/mcp_config.json`. Your own files there are kept.
 - Nothing pins a model or effort, so you choose them per task.
 
 ---
@@ -405,10 +406,11 @@ ai-toolbox/
 │   ├── guard.mjs                # PreToolUse adapter (Claude Code, Codex)
 │   ├── report-guard.mjs         # Stop hook: final report + verify ran on the final diff
 │   ├── session-start.mjs        # Session context, one source for every agent
+│   ├── orchestrate-nudge.mjs    # UserPromptSubmit: engineering prompts start with orchestrate
 │   ├── token-collector.mjs      # Token usage from Claude Code transcripts
 │   ├── hooks.json               # Claude Code wiring
 │   ├── codex-hooks.json         # Codex wiring
-│   └── opencode/                # OpenCode plugins (guard + analytics) over the same core
+│   └── opencode/                # OpenCode plugins (guard, analytics, orchestrate context) over the same core
 ├── tools/
 │   ├── learn-tool/              # NKN memory: MCP server + CLI
 │   ├── analytics-tool/          # Token usage database + collector
@@ -426,7 +428,7 @@ ai-toolbox/
 
 ## Adding a new skill
 
-Create `skills/my-skill/SKILL.md` (front matter `name` matching the folder, `description` saying when to use it) and `skills/my-skill/agents/openai.yaml`. Anything a script can decide goes in `scripts/`, with a test in `tests/skill-my-skill.test.mjs`. Long detail goes in `references/`. `tests/toolbox.test.mjs` checks the structure. The full checklist is in [docs/DEVELOP.md](docs/DEVELOP.md).
+Create `skills/<name>/SKILL.md` (front matter `name` matching the folder, `description` saying when to use it) and `skills/<name>/agents/openai.yaml`. Anything a script can decide goes in `scripts/`, with a test in `tests/skill-<name>.test.mjs`. Long detail goes in `references/`. `tests/toolbox.test.mjs` checks the structure. The full checklist is in [docs/DEVELOP.md](docs/DEVELOP.md).
 
 ---
 

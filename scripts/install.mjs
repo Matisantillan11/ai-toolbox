@@ -4,6 +4,7 @@
 // Every step is an exported function so tests can run it against a temporary HOME and project.
 import { spawnSync } from "node:child_process"
 import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import readline from "node:readline/promises"
 import { fileURLToPath } from "node:url"
@@ -120,6 +121,63 @@ export function removeLegacyAgents(root, provider) {
     if (fs.existsSync(file)) {
       fs.rmSync(file)
       removed.push(name)
+    }
+  }
+  return removed
+}
+
+// What the old Antigravity installer wrote, so only its own files match (also for skills removed since).
+const ANTIGRAVITY_WORKFLOW = /\.gemini\/antigravity\/knowledge\/skill_[\w-]+\/artifacts\/SKILL\.md/
+const ANTIGRAVITY_KNOWLEDGE = "Use this knowledge item when the user types"
+
+const removeDirIfEmpty = (dir) => fs.existsSync(dir) && !fs.readdirSync(dir).length && fs.rmdirSync(dir)
+
+/**
+ * Antigravity is no longer supported: removes what earlier versions installed for it. That means the
+ * project's knowledge items and workflow wrappers, and the ai__toolbox entry in Antigravity's MCP config.
+ * Everything else in those places is kept. Returns the removed paths.
+ */
+export function removeAntigravityLeftovers(project, home = os.homedir()) {
+  const removed = []
+  const knowledge = path.join(project, ".gemini", "antigravity", "knowledge")
+  if (fs.existsSync(knowledge)) {
+    for (const name of fs.readdirSync(knowledge)) {
+      const dir = path.join(knowledge, name)
+      const metadata = path.join(dir, "metadata.json")
+      const ours = (name.startsWith("skill_") && fs.existsSync(metadata) && fs.readFileSync(metadata, "utf-8").includes(ANTIGRAVITY_KNOWLEDGE))
+        || LEGACY_AGENTS.some((agent) => name === `agent_${agent.replace(/-agent$/, "")}`)
+      if (ours) {
+        fs.rmSync(dir, { recursive: true, force: true })
+        removed.push(dir)
+      }
+    }
+    removeDirIfEmpty(knowledge)
+    removeDirIfEmpty(path.dirname(knowledge))
+    removeDirIfEmpty(path.dirname(path.dirname(knowledge)))
+  }
+  const workflows = path.join(project, ".agents", "workflows")
+  if (fs.existsSync(workflows)) {
+    for (const name of fs.readdirSync(workflows).filter((f) => f.endsWith(".md"))) {
+      const file = path.join(workflows, name)
+      if (ANTIGRAVITY_WORKFLOW.test(fs.readFileSync(file, "utf-8"))) {
+        fs.rmSync(file)
+        removed.push(file)
+      }
+    }
+    removeDirIfEmpty(workflows)
+  }
+  const mcp = path.join(home, ".gemini", "antigravity", "mcp_config.json")
+  if (fs.existsSync(mcp)) {
+    let config
+    try {
+      config = readJsonObject(mcp)
+    } catch {
+      return removed // not ours to repair; leave a malformed config untouched
+    }
+    if (config.mcpServers?.ai__toolbox) {
+      delete config.mcpServers.ai__toolbox
+      fs.writeFileSync(mcp, `${JSON.stringify(config, null, 2)}\n`)
+      removed.push(`${mcp} (ai__toolbox entry)`)
     }
   }
   return removed
@@ -319,6 +377,9 @@ export async function main(argv = process.argv.slice(2)) {
       console.error(`${label} failed: ${error.message}`)
     }
   }
+  attempt("Antigravity cleanup", () => {
+    for (const removed of removeAntigravityLeftovers(opts.project)) console.log(`Removed Antigravity leftover: ${removed}`)
+  })
   if (opts.forceClean) for (const target of opts.targets) attempt(`clean ${target}`, () => cleanTarget(target, opts))
   if (!opts.skipMcp) attempt("tools/MCP setup", () => setupTools(opts.targets))
   for (const target of opts.targets) attempt(target, () => INSTALLERS[target](opts))

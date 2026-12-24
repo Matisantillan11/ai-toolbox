@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 import {
   configureMcp, createCodexMarketplace, INSTALLERS, installOpencodePlugins, installSkills, parseArgs, parseTargets,
-  removeLegacyAgents, renderSkill, REPO_ROOT, splitFrontmatter, UsageError,
+  removeAntigravityLeftovers, removeLegacyAgents, renderSkill, REPO_ROOT, splitFrontmatter, UsageError,
 } from "../scripts/install.mjs"
 import { PROVIDER_NAMES, PROVIDERS } from "../scripts/providers.mjs"
 
@@ -70,12 +70,53 @@ test("legacy sub-agents from earlier versions are removed, other files kept", ()
 test("OpenCode plugins point at the checkout and the copied guard blocks git push", async () => {
   const target = tmp()
   const names = installOpencodePlugins(REPO_ROOT, target)
-  assert.deepEqual(names, ["analytics-core.mjs", "analytics-plugin.mjs", "guard-plugin.mjs"])
+  assert.deepEqual(names, ["analytics-core.mjs", "analytics-plugin.mjs", "guard-plugin.mjs", "orchestrate-plugin.mjs"])
   for (const name of names) assert.doesNotMatch(fs.readFileSync(path.join(target, name), "utf-8"), /__AI_TOOLBOX_REPO_ROOT__/)
   const { AiToolboxGuardPlugin } = await import(pathToFileURL(path.join(target, "guard-plugin.mjs")).href)
   const hooks = await AiToolboxGuardPlugin({ directory: target })
   await assert.rejects(hooks["tool.execute.before"]({ tool: "bash" }, { args: { command: "git push" } }), /ai-toolbox guard/)
   await hooks["tool.execute.before"]({ tool: "bash" }, { args: { command: "git status" } })
+
+  const { AiToolboxOrchestratePlugin } = await import(pathToFileURL(path.join(target, "orchestrate-plugin.mjs")).href)
+  const { SESSION_CONTEXT } = await import("../hooks/session-start.mjs")
+  const output = { system: ["base"] }
+  await (await AiToolboxOrchestratePlugin())["experimental.chat.system.transform"]({}, output)
+  assert.deepEqual(output.system, ["base", SESSION_CONTEXT])
+})
+
+test("Antigravity leftovers: only what earlier versions installed is removed", () => {
+  const project = tmp()
+  const home = tmp()
+  const knowledge = path.join(project, ".gemini", "antigravity", "knowledge")
+  const write = (rel, text) => {
+    fs.mkdirSync(path.dirname(path.join(project, rel)), { recursive: true })
+    fs.writeFileSync(path.join(project, rel), text)
+  }
+  write(".gemini/antigravity/knowledge/skill_plan-expert/metadata.json", '{"summary": "Use this knowledge item when the user types `/plan-expert`"}')
+  write(".gemini/antigravity/knowledge/skill_retired-skill/metadata.json", '{"summary": "Use this knowledge item when the user types `/retired-skill`"}')
+  write(".gemini/antigravity/knowledge/agent_orchestrator/metadata.json", "{}")
+  write(".gemini/antigravity/knowledge/skill_mine/metadata.json", '{"summary": "my own notes"}')
+  write(".agents/workflows/plan-expert.md", "Read the file at: `.gemini/antigravity/knowledge/skill_plan-expert/artifacts/SKILL.md`")
+  write(".agents/workflows/mine.md", "my own workflow")
+  const mcp = path.join(home, ".gemini", "antigravity", "mcp_config.json")
+  fs.mkdirSync(path.dirname(mcp), { recursive: true })
+  fs.writeFileSync(mcp, JSON.stringify({ mcpServers: { ai__toolbox: { command: "pnpm" }, other: { command: "x" } } }))
+
+  assert.equal(removeAntigravityLeftovers(project, home).length, 5)
+  assert.deepEqual(fs.readdirSync(knowledge), ["skill_mine"])
+  assert.deepEqual(fs.readdirSync(path.join(project, ".agents", "workflows")), ["mine.md"])
+  assert.deepEqual(JSON.parse(fs.readFileSync(mcp, "utf-8")), { mcpServers: { other: { command: "x" } } })
+  assert.deepEqual(removeAntigravityLeftovers(project, home), [], "idempotent")
+
+  fs.rmSync(path.join(knowledge, "skill_mine"), { recursive: true })
+  fs.rmSync(path.join(project, ".agents", "workflows", "mine.md"))
+  removeAntigravityLeftovers(project, home)
+  assert.ok(!fs.existsSync(path.join(project, ".gemini")), "empty .gemini dirs are pruned")
+  assert.ok(!fs.existsSync(path.join(project, ".agents", "workflows")))
+
+  fs.writeFileSync(mcp, "{broken")
+  assert.deepEqual(removeAntigravityLeftovers(project, home), [])
+  assert.equal(fs.readFileSync(mcp, "utf-8"), "{broken", "a malformed config is left alone")
 })
 
 test("MCP config: JSON clients keep their other settings", () => {

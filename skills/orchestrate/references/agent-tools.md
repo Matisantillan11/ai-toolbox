@@ -12,4 +12,4 @@ The toolbox skills name tools the way Claude Code does. Under Codex or OpenCode,
 | `TodoWrite` | `update_plan` | `todowrite` |
 | `mcp__ai__toolbox__nkn_*` | the same tools, served by the `ai__toolbox` MCP server | the same tools, served by the `ai__toolbox` MCP server |
 
-Hooks differ too: Claude Code and Codex run the guard, session context and completion check from `hooks/*.json`. OpenCode runs the guard and token analytics as plugins (`hooks/opencode/`), and has no completion check, so run `verify-task` there without being reminded.
+Hooks differ too: Claude Code and Codex run the guard, session context, orchestrate nudge and completion check from `hooks/*.json`. OpenCode runs the guard, token analytics and the orchestrate context as plugins (`hooks/opencode/`), and has no completion check, so run `verify-task` there without being reminded.
