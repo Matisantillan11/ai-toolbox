@@ -23,7 +23,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const SELF = fileURLToPath(import.meta.url);
-const ANALYTICS_ROOT = path.join(path.dirname(SELF), "..", "analytics-tool", "src");
+const ANALYTICS_ROOT = path.join(path.dirname(SELF), "..", "tools", "analytics-tool", "src");
 const HOME_DIR = process.env.AI_TOOLBOX_ANALYTICS_HOME_DIR || process.env.AI_TOOLBOX_HOME_DIR || path.join(os.homedir(), ".ai-toolbox");
 const LOG = path.join(HOME_DIR, "token-collector.log");
 const COLLECT_DELAY_MS = Number(process.env.AI_TOOLBOX_COLLECT_DELAY_MS ?? 4000);

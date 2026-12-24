@@ -1,6 +1,6 @@
 # Storybook baseline
 
-Reference every audit compares against and every setup plan produces. Examples: Next.js + Tailwind v4 + Vitest; for other stacks swap the framework package (SKILL.md B1) — structure is unchanged.
+Reference every audit compares against and every setup plan produces. Examples: Next.js + Tailwind v4 + Vitest; for other stacks swap the framework package (references/setup-plan.md B1) — structure is unchanged.
 
 Target **Storybook 10.x**. Controls/Actions/Viewport/Backgrounds/Toolbars/Interactions are core (v9+); test utilities come from `storybook/test`.
 
@@ -251,3 +251,25 @@ _pocs/checkout-summary/
 - **Story:** §7 structure; `parameters.docs.description.component` states the composition pattern (e.g. function as child, compound namespace), why, and the future design-system implementation.
 - **Isolation:** nothing outside `_pocs/` imports from it; POCs never touch the UI directory, its barrel (`index.ts`), or `DESIGN.md`.
 - **Promotion:** rebuild in the UI directory per §6–7 using the POC's pattern. The POC folder is not deleted automatically; remove it once the component is approved.
+
+## 11. Audit items and weights
+
+`scripts/storybook-audit.mjs` decides these items and computes the score (sum of passing weights, max 100). An item passes or fails whole; its file list names the offenders.
+
+| Item | Weight | Passes when |
+| --- | --- | --- |
+| `storybook-10` | 10 | `storybook` dependency has major 10 |
+| `addon-docs`, `addon-a11y`, `addon-vitest` | 5 each | dependency present (any dependency field) |
+| `main-config` | 10 | `.storybook/main.*` names a `@storybook/*` framework and lists the three addons |
+| `preview` | 5 | `.storybook/preview.*` exists |
+| `chromatic` | 5 | `chromatic` or `@chromatic-com/storybook` dependency, or `chromatic.config.json` |
+| `vitest-browser` | 10 | a vitest/vite config uses `storybookTest(` with browser mode |
+| `stories-colocated` | 20 | every component file under `components`, `src/components`, `app/components` has a `*.stories.*` in its folder |
+| `csf3` | 5 | every story file has `export default`, named story exports, no `.bind({})` |
+| `all-variants` | 5 | every story file exports `AllVariants` |
+| `play-tests` | 5 | every story file has at least one `play` |
+| `foundations-mdx` | 5 | an MDX file has `<Meta title="Foundations" />` |
+| `foundations-tokens` | 5 | every `DESIGN.md` front matter token (colors, typography, rounded, spacing) appears on the Foundations page; passes when `DESIGN.md` is absent |
+
+Storybook absent (no dependency, no `.storybook/`, no stories) reports `storybook: absent` and exits 1: switch to the setup plan. Exit codes: 0 all pass, 1 gaps, 2 no `package.json` or bad usage.
+

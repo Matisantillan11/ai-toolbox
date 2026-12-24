@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'ai-toolbox: tag code-change work with a line [ai-toolbox] intent=<intent> (new_feature, quick_task, implementation, refactor, bug_fix, design_component, design_system, code_review, knowledge_management, unknown) so token usage is attributed to it. When a task teaches something the next session would otherwise relearn (a convention, a gotcha, a decision), record it: in the project docs if the project keeps conventions there, else with nkn_learn (project: the repo directory name, or shared for cross-project lessons).'"
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.mjs\""
           }
         ]
       }

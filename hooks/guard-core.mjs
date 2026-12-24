@@ -1,5 +1,5 @@
 // Shared guard rules for every runtime: Claude Code and Codex call hooks/guard.mjs,
-// OpenCode calls opencode-plugin/guard-plugin.mjs. Returns a reason to block, or null.
+// OpenCode calls hooks/opencode/guard-plugin.mjs. Returns a reason to block, or null.
 // Agent runs end at an uncommitted, verified diff, so git history and secrets are off-limits.
 import os from "node:os";
 import path from "node:path";

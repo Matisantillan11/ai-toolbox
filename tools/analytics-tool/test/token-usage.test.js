@@ -11,7 +11,7 @@ import { findIntentMarker } from "../src/analytics/intents.js";
 import { agentRunId, collectSession, turnRunId } from "../src/collector/collect.js";
 import { parseAgentTranscript, parseSessionTranscript, promptSummary } from "../src/collector/transcript.js";
 
-const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "hooks", "token-collector.mjs");
+const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "hooks", "token-collector.mjs");
 const SESSION = "sess-1";
 
 function tempDir() {

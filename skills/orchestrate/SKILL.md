@@ -14,7 +14,7 @@ Once you know what kind of request it is, write on its own line `[ai-toolbox] in
 
 ## Context
 
-The project's `AGENTS.md` (or `CLAUDE.md`) says how the repo works; read it once. `nkn_recall` (`project: <repo dir name>`, a few key terms) returns past decisions and cross-project lessons — worth it when the task touches conventions, architecture or an area with history. A mentioned GitHub issue (`gh issue view <n> --comments`) and any spec or plan for it under `docs/` are the requirements; read them before planning.
+The project's `AGENTS.md` (or `CLAUDE.md`) says how the repo works; read it once. `nkn_recall` (`project: <repo dir name>`, a few key terms) returns past decisions and cross-project lessons — worth it when the task touches conventions, architecture or an area with history. A mentioned GitHub issue (`gh issue view <n> --comments`) and any spec or plan for it under `docs/` are the requirements; read them before planning. Outside Claude Code, `references/agent-tools.md` maps the tool names these skills use to Codex and OpenCode.
 
 Working on a branch keeps the user's base branch clean: if on the default branch, create `<issue-number-or-type>/<slug>` first.
 

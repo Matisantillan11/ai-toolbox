@@ -1,6 +1,6 @@
-# AI Toolbox — Claude Code Plugin + OpenCode Pack
+# AI Toolbox — skills and tools for Claude Code, Codex and OpenCode
 
-A Claude Code plugin and OpenCode-compatible pack with a curated set of skills, hooks and tools for software teams. Covers accessibility auditing, code review, project initialization, design system documentation, and end-to-end feature planning kept in the GitHub repo.
+One source of skills, hooks and local tools, installed into Claude Code, Codex and OpenCode, with a curated set of skills, hooks and tools for software teams. Covers accessibility auditing, code review, project initialization, design system documentation, and end-to-end feature planning kept in the GitHub repo.
 
 ---
 
@@ -38,13 +38,13 @@ The toolbox is one agent — the session you talk to — using skills, following
 
 ### Guardrails and verification (all runtimes)
 
-- **Guard** (`hooks/guard-core.mjs`): blocks git history writes (`commit`, `push`, `reset --hard`, `clean -f`, `rebase`, `merge`, `branch -D`, `stash drop`), `gh pr create|merge`, reading or editing `.env*` files (except `.env.example`), and `rm -r` outside the working directory. Wired as a PreToolUse hook for Claude Code and Codex (`hooks/guard.mjs`) and as an OpenCode plugin (`opencode-plugin/guard-plugin.mjs`). Antigravity has no tool hooks — rely on its own approval settings there. Disable with `AI_TOOLBOX_GUARD=off`.
+- **Guard** (`hooks/guard-core.mjs`): blocks git history writes (`commit`, `push`, `reset --hard`, `clean -f`, `rebase`, `merge`, `branch -D`, `stash drop`), `gh pr create|merge`, reading or editing `.env*` files (except `.env.example`), and `rm -r` outside the working directory. Wired as a PreToolUse hook for Claude Code and Codex (`hooks/guard.mjs`) and as an OpenCode plugin (`opencode-plugin/guard-plugin.mjs`). Disable with `AI_TOOLBOX_GUARD=off`.
 - **Verify** (`skills/verify-task/scripts/verify.mjs`): runs the project's checks and derives PASS/FAIL from exit codes. Checks come from `.ai-toolbox/project.json` (`{"verify": {"<name>": "<command>"}}`) or, for Node projects, the `types`/`lint`/`format`/`test`/`build` package.json scripts. No checks found = unconfigured, never a pass. Each run stamps the verdict and a fingerprint of the working tree it verified into the git dir (`ai-toolbox-verify.json`).
-- **Report guard** (`hooks/report-guard.mjs`, Stop hook for Claude Code and Codex): applies when the session is tagged with a code-change intent and the turn edited files or delegated, and also when nothing is tagged but the turn edited a non-doc file (so skipping `orchestrate` doesn't skip verification). The final message must then contain `## Changes`, `## Verification`, `## Acceptance criteria`, `## Open risks` and `## Memory` (what was recorded for the next session, or "Nothing new"), and the verify stamp must match the current working tree. Otherwise it blocks the stop once with the specific gap; the second stop always goes through, so it can't loop. Disable with `AI_TOOLBOX_GUARD=off`. OpenCode and Antigravity don't run it.
+- **Report guard** (`hooks/report-guard.mjs`, Stop hook for Claude Code and Codex): applies when the session is tagged with a code-change intent and the turn edited files or delegated, and also when nothing is tagged but the turn edited a non-doc file (so skipping `orchestrate` doesn't skip verification). The final message must then contain `## Changes`, `## Verification`, `## Acceptance criteria`, `## Open risks` and `## Memory` (what was recorded for the next session, or "Nothing new"), and the verify stamp must match the current working tree. Otherwise it blocks the stop once with the specific gap; the second stop always goes through, so it can't loop. Disable with `AI_TOOLBOX_GUARD=off`. OpenCode doesn't run it.
 - **Session context** (SessionStart hook, Claude Code and Codex): one short instruction loaded at the start of every session — tag code-change work with its intent, and record lessons in the project docs or NKN. Skills load only when used; this reaches every session.
 - **Evals** (`evals/run.mjs`): runs reference tasks through `claude`, `codex` or `opencode` in throwaway worktrees and scores each with verify plus the task's own acceptance check. `evals/tasks.json` holds reference tasks for this repo (run them before and after a harness change and compare pass rate and tokens); `evals/tasks.example.json` shows the format for your own projects.
 
-Run the toolbox tests (guard, report guard, verify, structure, evals) with `node --test scripts/*.test.mjs`.
+Run the toolbox tests with `node --test tests/*.test.mjs`. They need no API keys or agent CLIs. They cover the guard, report guard, verify, installer (into a temporary HOME for each agent), hook wiring for each agent, skill structure, each skill's bundled scripts, and manifest versions. `evals/run.mjs` is the opt-in tier: it drives the real agents and costs tokens. See [docs/DEVELOP.md](docs/DEVELOP.md).
 
 ---
 
@@ -62,22 +62,22 @@ Run the toolbox tests (guard, report guard, verify, structure, evals) with `node
 
 This repository ships two self-contained Node.js workspaces:
 
-- `learn-tool/` for NKN access.
-- `analytics-tool/` for the analytics database: real token usage collected from transcripts, plus the analytics-needs CLI.
+- `tools/learn-tool/` for NKN access.
+- `tools/analytics-tool/` for the analytics database: real token usage collected from transcripts, plus the analytics-needs CLI.
 
-`learn-tool/` hosts the unified MCP server (NKN tools only) and `analytics-tool/` keeps the analytics service, token collector, and CLI isolated. The MCP server is meant to be started as a local process through `pnpm`, not from a GitHub URL.
+`tools/learn-tool/` hosts the unified MCP server (NKN tools only) and `tools/analytics-tool/` keeps the analytics service, token collector, and CLI isolated. The MCP server is meant to be started as a local process through `pnpm`, not from a GitHub URL.
 
 ```bash
-cd learn-tool && pnpm install
+cd tools/learn-tool && pnpm install
 ```
 
-`analytics-tool/` has no dependencies; it needs Node.js 22.5+ for the built-in `node:sqlite`.
+`tools/analytics-tool/` has no dependencies; it needs Node.js 22.5+ for the built-in `node:sqlite`.
 
 Supported clients can load the unified ai-toolbox MCP from their user config so agents can call `mcp__ai__toolbox__nkn_recall`, `mcp__ai__toolbox__nkn_learn`, `mcp__ai__toolbox__nkn_update`, and `mcp__ai__toolbox__nkn_delete` directly. The SQLite databases stay at `~/.ai-toolbox/nkn.db` and `~/.ai-toolbox/analytics.db` by default, or you can override them with `AI_TOOLBOX_NKN_DB_PATH` and `AI_TOOLBOX_ANALYTICS_DB_PATH`.
 
 Important:
 - MCP server entries must point to a local checked-out copy of this repository.
-- Do not use a GitHub URL like `https://github.com/Matisantillan11/ai-toolbox/learn-tool` in client config.
+- Do not use a GitHub URL like `https://github.com/Matisantillan11/ai-toolbox/tools/learn-tool` in client config.
 - Prefer an absolute filesystem path when configuring a client manually.
 
 ### Using learn-tool
@@ -85,32 +85,32 @@ Important:
 Install dependencies once:
 
 ```bash
-cd learn-tool && pnpm install
+cd tools/learn-tool && pnpm install
 ```
 
 Run the local validation commands:
 
 ```bash
-cd learn-tool && pnpm run check
-cd learn-tool && pnpm test
+cd tools/learn-tool && pnpm run check
+cd tools/learn-tool && pnpm test
 ```
 
 Initialize the SQLite database manually if needed:
 
 ```bash
-node learn-tool/src/cli/nkn.js init
+node tools/learn-tool/src/cli/nkn.js init
 ```
 
 Query past learnings from the CLI:
 
 ```bash
-node learn-tool/src/cli/nkn.js query --term "auth flow"
+node tools/learn-tool/src/cli/nkn.js query --term "auth flow"
 ```
 
 Persist a learning from the CLI:
 
 ```bash
-node learn-tool/src/cli/nkn.js log \
+node tools/learn-tool/src/cli/nkn.js log \
   --project "ai-toolbox" \
   --topic "Architecture" \
   --decision "Use the learn-tool MCP for NKN access" \
@@ -120,7 +120,7 @@ node learn-tool/src/cli/nkn.js log \
 Update an existing learning from the CLI:
 
 ```bash
-node learn-tool/src/cli/nkn.js update \
+node tools/learn-tool/src/cli/nkn.js update \
   --id 1 \
   --decision "Use the ai-toolbox NKN MCP for memory access"
 ```
@@ -128,13 +128,13 @@ node learn-tool/src/cli/nkn.js update \
 Delete an existing learning from the CLI:
 
 ```bash
-node learn-tool/src/cli/nkn.js delete --id 1
+node tools/learn-tool/src/cli/nkn.js delete --id 1
 ```
 
 Start the MCP server through the package script:
 
 ```bash
-cd learn-tool && pnpm run mcp:start
+cd tools/learn-tool && pnpm run mcp:start
 ```
 
 Sensitive values such as decision bodies, reasoning text, and raw payloads are redacted from logs by default. The ai-toolbox guidance now treats learning as automatic, and stale memories can also be updated or deleted automatically through the MCP tools.
@@ -162,20 +162,20 @@ Each API response is counted once: Claude Code writes one transcript line per co
 Run the local validation commands:
 
 ```bash
-cd analytics-tool && pnpm run check
-cd analytics-tool && pnpm test
+cd tools/analytics-tool && pnpm run check
+cd tools/analytics-tool && pnpm test
 ```
 
 Initialize the SQLite database manually if needed:
 
 ```bash
-node analytics-tool/src/cli/analytics-needs.js init
+node tools/analytics-tool/src/cli/analytics-needs.js init
 ```
 
 Trace analytics information from the CLI:
 
 ```bash
-node analytics-tool/src/cli/analytics-needs.js trace \
+node tools/analytics-tool/src/cli/analytics-needs.js trace \
   --project "analytics-app" \
   --area "Dashboard" \
   --trace "Track onboarding funnel events" \
@@ -183,9 +183,9 @@ node analytics-tool/src/cli/analytics-needs.js trace \
   --priority "high"
 ```
 
-If you want to configure the ai-toolbox MCP manually, first make sure this repository exists locally on disk and `learn-tool/` has its dependencies installed. Then add the server to the relevant user config:
+If you want to configure the ai-toolbox MCP manually, first make sure this repository exists locally on disk and `tools/learn-tool/` has its dependencies installed. Then add the server to the relevant user config:
 
-Claude / Antigravity style JSON:
+Claude-style JSON:
 
 ```json
 {
@@ -194,7 +194,7 @@ Claude / Antigravity style JSON:
       "command": "pnpm",
       "args": [
         "--dir",
-        "/Users/matisantillandev/Desktop/Projects/ai-toolbox/learn-tool",
+        "/Users/matisantillandev/Desktop/Projects/ai-toolbox/tools/learn-tool",
         "--silent",
         "run",
         "mcp:start"
@@ -214,7 +214,7 @@ OpenCode JSON:
       "command": [
         "pnpm",
         "--dir",
-        "/Users/matisantillandev/Desktop/Projects/ai-toolbox/learn-tool",
+        "/Users/matisantillandev/Desktop/Projects/ai-toolbox/tools/learn-tool",
         "--silent",
         "run",
         "mcp:start"
@@ -230,13 +230,13 @@ Codex TOML:
 ```toml
 [mcp_servers.ai__toolbox]
 command = "pnpm"
-args = ["--dir", "/Users/matisantillandev/Desktop/Projects/ai-toolbox/learn-tool", "--silent", "run", "mcp:start"]
+args = ["--dir", "/Users/matisantillandev/Desktop/Projects/ai-toolbox/tools/learn-tool", "--silent", "run", "mcp:start"]
 ```
 
 Notes:
 - Replace the path above with the real absolute path on your machine.
 - Avoid `~` in config paths or command arguments; many runners do not expand it reliably.
-- The value for `--dir` must be a local directory containing `learn-tool/package.json`.
+- The value for `--dir` must be a local directory containing `tools/learn-tool/package.json`.
 - A GitHub URL cannot be used here because MCP must launch a local process.
 
 ### Option 1 — Install directly in Claude Code through the marketplace
@@ -286,52 +286,34 @@ cd ~/tools/ai-toolbox && git pull
 
 ---
 
-### Option 3 — Unified Installer for Claude, Antigravity, OpenCode, and Codex
+### Option 3 — Installer for Claude Code, Codex and OpenCode
 
-Use the single installer from the root of the project where you want project-local assets installed. It will:
-- maintain a local ai-toolbox checkout in `~/.ai-toolbox/repo`
-- install `learn-tool` dependencies with `pnpm`
-- write or update `~/.claude.json` when Claude is selected
-- write or update `~/.config/opencode/opencode.json` when OpenCode is selected
-- write or update `~/.gemini/antigravity/mcp_config.json` when Antigravity is selected
-- write or update `~/.codex/config.toml` when Codex is selected
-- install the selected Claude, Antigravity, OpenCode, and/or Codex assets
-
-Interactive mode:
-- uses a checkbox-style selector in the terminal
-- press `space` to toggle a CLI and `enter` to confirm
+Run it from the root of the project where you want project-local assets. It needs `git`, Node.js 22.5+ and `pnpm` (no Python). `install.sh` only keeps a checkout in `~/.ai-toolbox/repo` up to date and hands off to `scripts/install.mjs`, which does the rest:
+- installs `tools/learn-tool` dependencies and initializes the NKN and analytics databases
+- adds the `ai__toolbox` MCP server to each selected agent's config: `~/.claude.json`, `~/.codex/config.toml` (a marked block, replaced in place on reinstall), `~/.config/opencode/opencode.json`
+- installs the selected agents' assets (below)
 
 ```bash
-bash <(curl -s https://raw.githubusercontent.com/Matisantillan11/ai-toolbox/main/install.sh)
-```
-
-Non-interactive examples:
-
-```bash
-bash <(curl -s https://raw.githubusercontent.com/Matisantillan11/ai-toolbox/main/install.sh) --targets claude
-bash <(curl -s https://raw.githubusercontent.com/Matisantillan11/ai-toolbox/main/install.sh) --targets antigravity,opencode
-bash <(curl -s https://raw.githubusercontent.com/Matisantillan11/ai-toolbox/main/install.sh) --targets codex
+bash <(curl -s https://raw.githubusercontent.com/Matisantillan11/ai-toolbox/main/install.sh)                 # asks which agents
 bash <(curl -s https://raw.githubusercontent.com/Matisantillan11/ai-toolbox/main/install.sh) --targets all
 bash <(curl -s https://raw.githubusercontent.com/Matisantillan11/ai-toolbox/main/install.sh) --targets opencode --global-opencode
+bash <(curl -s https://raw.githubusercontent.com/Matisantillan11/ai-toolbox/main/install.sh) --targets codex --codex-plugin
 bash <(curl -s https://raw.githubusercontent.com/Matisantillan11/ai-toolbox/main/install.sh) --targets opencode,codex --force-clean
 ```
 
-Target behavior:
-- `claude`: adds the ai-toolbox marketplace and installs `ai-toolbox@matisantillan11-ai-toolbox`
-- `antigravity`: installs native Knowledge Items into `.gemini/`
-- `opencode`: installs skills into `.opencode/skills/` and the guard and analytics plugins into `.opencode/plugins/`
-- `codex`: installs skills into `.agents/skills/` and configures Codex MCP in `~/.codex/config.toml`
+From a local checkout, run `node scripts/install.mjs --help` for every option (`--project <dir>`, `--skip-mcp`, …).
 
-MCP behavior:
-- `learn-tool` is installed locally at `~/.ai-toolbox/repo/learn-tool`
-- when `claude` is selected, `~/.claude.json` is updated with the `ai__toolbox` server entry
-- when `opencode` is selected, `~/.config/opencode/opencode.json` is updated with the same server in the OpenCode `mcp` section (a `default_agent: orchestrator-agent` left by an earlier version is removed)
-- when `antigravity` is selected, `~/.gemini/antigravity/mcp_config.json` is updated with the same server
-- when `codex` is selected, `~/.codex/config.toml` is updated with the same server as a Codex MCP entry
+Target behavior:
+- `claude`: adds the ai-toolbox marketplace and installs the plugin, which loads `skills/` and `hooks/hooks.json` straight from the repo
+- `codex`: copies the skills into `.agents/skills/`, or with `--codex-plugin` builds a local marketplace in `~/.ai-toolbox/codex-marketplace` and runs `codex plugin add`
+- `opencode`: copies the skills into `.opencode/skills/` (or `~/.config/opencode` with `--global-opencode`) and the guard and analytics plugins from `hooks/opencode/` into `plugins/`
+
+Copied skills keep only the front matter keys the agent reads (`scripts/providers.mjs` lists them per agent). Bundled `references/` and `scripts/` are copied along.
 
 Important:
-- The toolbox ships no agents; installs remove the sub-agents earlier versions installed.
+- The toolbox ships skills and tools only, no agents. Installs remove the sub-agents earlier versions installed.
 - `--force-clean` removes only AI Toolbox-managed assets for the selected targets before reinstalling.
+- Antigravity is no longer supported. Assets an earlier version installed under `.gemini/` are left in place; delete them by hand.
 - Nothing pins a model or effort, so you choose them per task.
 
 ---
@@ -409,78 +391,42 @@ Describe the task; the skill descriptions tell Claude which one fits.
 
 ## Project structure
 
+Two kinds of things ship: **skills** (prompts plus the deterministic scripts they run) and **tools** (local Node programs the skills and hooks call). Hooks connect them to each agent.
+
 ```
 ai-toolbox/
-├── .claude-plugin/
-│   └── plugin.json                      # Plugin metadata
-├── learn-tool/
-│   ├── package.json                     # Dedicated Node.js workspace for the NKN tool
-│   ├── src/
-│   │   ├── cli/nkn.js                   # Local NKN CLI for init/query/log
-│   │   ├── mcp/server.js                # MCP server exposing learn/recall
-│   │   └── nkn/                         # Shared SQLite-backed NKN core
-│   └── test/
-│       └── nkn-service.test.js          # NKN service coverage
-├── skills/
-│   ├── a11y-auditor/
-│   │   └── SKILL.md
-│   ├── code-review/
-│   │   └── SKILL.md
-│   ├── component-scout/
-│   │   └── SKILL.md
-│   ├── design-expert/
-│   │   └── SKILL.md
-│   ├── design-system-docs/
-│   │   └── SKILL.md
-│   ├── design-system-setup/
-│   │   └── SKILL.md
-│   ├── feature-discovery/
-│   │   └── SKILL.md
-│   ├── init-project/
-│   │   └── SKILL.md
-│   ├── orchestrate/
-│   │   └── SKILL.md                     # Entry point: goal, when to use each skill or a sub-agent, completion criteria
-│   ├── plan-expert/
-│   │   └── SKILL.md
-│   └── verify-task/
-│       ├── SKILL.md
-│       └── scripts/verify.mjs           # Deterministic check runner
+├── skills/<name>/
+│   ├── SKILL.md                 # Goal, when to use it, what done means (kept short, size-budgeted)
+│   ├── references/*.md          # Detail loaded only when the skill needs it
+│   ├── scripts/*.mjs            # Deterministic checks: zero-dependency, exit codes, --json
+│   └── agents/openai.yaml       # Codex display metadata
 ├── hooks/
-│   ├── guard-core.mjs                   # Shared guard rules (all runtimes)
-│   ├── guard.mjs                        # PreToolUse hook for Claude Code + Codex
-│   ├── report-guard.mjs                 # Stop hook: final report sections + verify ran on the final diff
-│   └── token-collector.mjs              # Token usage from transcripts
-├── evals/
-│   ├── run.mjs                          # Trust evals across runtimes
-│   └── tasks.json                       # Reference tasks for this repo
-└── README.md
+│   ├── guard-core.mjs           # Guard rules shared by every agent
+│   ├── guard.mjs                # PreToolUse adapter (Claude Code, Codex)
+│   ├── report-guard.mjs         # Stop hook: final report + verify ran on the final diff
+│   ├── session-start.mjs        # Session context, one source for every agent
+│   ├── token-collector.mjs      # Token usage from Claude Code transcripts
+│   ├── hooks.json               # Claude Code wiring
+│   ├── codex-hooks.json         # Codex wiring
+│   └── opencode/                # OpenCode plugins (guard + analytics) over the same core
+├── tools/
+│   ├── learn-tool/              # NKN memory: MCP server + CLI
+│   ├── analytics-tool/          # Token usage database + collector
+│   └── analytics-dashboard/     # Next.js dashboard over the analytics database
+├── scripts/
+│   ├── providers.mjs            # Everything that differs per agent, in one table
+│   └── install.mjs              # Installer (install.sh bootstraps it)
+├── tests/                       # Deterministic tier: node --test tests/*.test.mjs
+├── evals/                       # Opt-in tier: real agents on reference tasks
+├── .claude-plugin/ .codex-plugin/ .agents/plugins/   # Plugin and marketplace manifests (one version)
+└── docs/DEVELOP.md              # How to add a skill, a check or an agent
 ```
 
 ---
 
 ## Adding a new skill
 
-1. Create a new directory under `skills/`:
-   ```bash
-   mkdir skills/my-skill
-   ```
-
-2. Create `skills/my-skill/SKILL.md` with this frontmatter:
-   ```markdown
-   ---
-   name: my-skill
-   description: One-line description of when and why to use this skill.
-   argument-hint: [--option <value>]
-   allowed-tools: Read Grep Glob Bash AskUserQuestion
-   ---
-
-   # my-skill
-
-   The goal, why it matters, and what "done" looks like. Prescribe steps only where
-   their order or completeness matters; no role personas or IMPORTANT/MUST boosters.
-   ```
-
-3. The skill is immediately available as `/my-skill` in any project where this plugin is enabled.
+Create `skills/my-skill/SKILL.md` (front matter `name` matching the folder, `description` saying when to use it) and `skills/my-skill/agents/openai.yaml`. Anything a script can decide goes in `scripts/`, with a test in `tests/skill-my-skill.test.mjs`. Long detail goes in `references/`. `tests/toolbox.test.mjs` checks the structure. The full checklist is in [docs/DEVELOP.md](docs/DEVELOP.md).
 
 ---
 

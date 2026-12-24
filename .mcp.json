@@ -2,7 +2,7 @@
   "mcpServers": {
     "ai__toolbox": {
       "command": "pnpm",
-      "args": ["--dir", "learn-tool", "--silent", "run", "mcp:start"]
+      "args": ["--dir", "tools/learn-tool", "--silent", "run", "mcp:start"]
     }
   }
 }

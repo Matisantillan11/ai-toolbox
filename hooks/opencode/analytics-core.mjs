@@ -1,6 +1,6 @@
 /**
  * Pure aggregation of OpenCode events into token usage records
- * (see `TokenUsageRecord` in analytics-tool/src/analytics/db.js).
+ * (see `TokenUsageRecord` in tools/analytics-tool/src/analytics/db.js).
  *
  * Mapping, kept in parity with the Claude Code collector:
  *   - A top-level session (no parentID) is billed per user turn:

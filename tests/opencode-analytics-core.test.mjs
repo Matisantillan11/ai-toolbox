@@ -4,9 +4,9 @@ import os from "node:os"
 import path from "node:path"
 import test from "node:test"
 
-import { createAnalyticsTraceService } from "../analytics-tool/src/analytics/service.js"
-import { createDatabaseConnection, selectTokenUsage } from "../analytics-tool/src/analytics/db.js"
-import { findIntentMarker } from "../analytics-tool/src/analytics/intents.js"
+import { createAnalyticsTraceService } from "../tools/analytics-tool/src/analytics/service.js"
+import { createDatabaseConnection, selectTokenUsage } from "../tools/analytics-tool/src/analytics/db.js"
+import { findIntentMarker } from "../tools/analytics-tool/src/analytics/intents.js"
 
 import {
   agentRunId,
@@ -17,7 +17,7 @@ import {
   registerSession,
   splitTokens,
   turnRunId,
-} from "./analytics-core.mjs"
+} from "../hooks/opencode/analytics-core.mjs"
 
 const ROOT = "ses_root"
 const CHILD = "ses_child"

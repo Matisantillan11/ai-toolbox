@@ -7,7 +7,7 @@ Memory: after a task, follow the orchestrate skill's closeout — project conven
 
 Token usage is collected automatically by `hooks/token-collector.mjs`; never report or estimate tokens. Tag it by writing `[ai-toolbox] intent=<intent>` on its own line once the request is classified.
 
-The ai-toolbox MCP runs locally via `.mcp.json` (`pnpm --dir <path-to-ai-toolbox>/learn-tool run mcp:start`).
+The ai-toolbox MCP runs locally via `.mcp.json` (`pnpm --dir <path-to-ai-toolbox>/tools/learn-tool run mcp:start`).
 
-Toolbox development: the checks in `.ai-toolbox/project.json` (toolbox, learn-tool and analytics-tool tests) must pass; `verify.mjs` runs them all.
+Toolbox development: the checks in `.ai-toolbox/project.json` (toolbox, learn-tool and analytics-tool tests) must pass; `verify.mjs` runs them all. Layout, test tiers and how to add a skill, check or agent: `docs/DEVELOP.md`.
 ----

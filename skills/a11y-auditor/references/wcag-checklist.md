@@ -1,0 +1,42 @@
+# WCAG 2.2 web checklist
+
+Report only criteria at or below the target level.
+
+
+## Perceivable
+- 1.1.1 (A) `<img>` has meaningful `alt`; decorative `alt=""`. Icon-only buttons/links named via `aria-label`/`aria-labelledby`/visually hidden text. Content SVGs have `<title>` + `role="img"`.
+- 1.2 (A/AA) `<video>`/`<audio>` have captions (A) and audio description (AA); media is not the sole carrier of information.
+- 1.3.1 (A) Semantic HTML: headings, landmarks (`main`, `nav`, `header`, `footer`, `aside`), lists, `label`/`fieldset`/`legend`.
+- 1.3.2 (A) Reading/operation order makes sense without CSS.
+- 1.3.3 (A) Instructions don't rely only on shape, color, position.
+- 1.3.4 (AA) No orientation lock unless essential.
+- 1.3.5 (AA) Inputs have correct `autocomplete`.
+- 1.4.1 (A) Color is not the only means of conveying information.
+- 1.4.3 (AA) Contrast: normal text ≥ 4.5:1, large ≥ 3:1. 1.4.6 (AAA): ≥ 7:1 / ≥ 4.5:1.
+- 1.4.4 (AA) Text resizes to 200% without loss.
+- 1.4.5 (AA) No images of text except logos.
+- 1.4.10 (AA) Reflow at 320px without horizontal scroll.
+- 1.4.11 (AA) Non-text contrast (UI parts, focus indicators) ≥ 3:1.
+- 1.4.12 (AA) Text spacing overrides (line-height 1.5×, letter 0.12em, word 0.16em) cause no loss.
+- 1.4.13 (AA) Hover/focus content is dismissible, hoverable, persistent.
+
+## Operable
+- 2.1.1/2.1.2 (A) Everything keyboard-operable; no keyboard traps.
+- 2.1.4 (A) Single-character shortcuts can be turned off or remapped.
+- 2.2.2 (A) Moving/auto-updating content can be paused, stopped, or hidden.
+- 2.3.1 (A) Nothing flashes more than 3×/second.
+- 2.4.1 (A) Working skip-to-main link. 2.4.2 (A) Descriptive `<title>`. 2.4.3 (A) Logical focus order. 2.4.4 (A) Link purpose clear from text or context.
+- 2.4.5 (AA) Multiple navigation mechanisms. 2.4.6 (AA) Descriptive headings/labels. 2.4.7 (AA) Visible focus indicator.
+- 2.4.11 (AA) Focused element not obscured; 2.4.13 (AAA) focus indicator area and contrast sufficient.
+- 2.5.1 (A) Pointer gestures have single-pointer alternatives. 2.5.2 (A) Pointer cancellation (no down-event activation). 2.5.3 (A) Visible label is in the accessible name. 2.5.4 (A) Motion input has a UI alternative and can be disabled.
+- 2.5.8 (AA) Targets ≥ 24×24 CSS px.
+
+## Understandable
+- 3.1.1 (A) `<html lang>` set and correct. 3.1.2 (AA) Language changes use `lang`.
+- 3.2.1/3.2.2 (A) No context change on focus or on input without warning. 3.2.3/3.2.4 (AA) Consistent navigation and labeling.
+- 3.3.1 (A) Errors identified and described in text. 3.3.2 (A) Inputs have labels/instructions. 3.3.3 (AA) Error suggestions when known. 3.3.4 (AA) Legal/financial submissions reviewable and correctable.
+
+## Robust
+- 4.1.1/4.1.2 (A) Valid markup (no duplicate IDs or AT-breaking nesting); name, role, value exposed via native semantics or ARIA.
+- 4.1.3 (AA) Status messages announced without focus (`role="status"`/`"alert"`, `aria-live`).
+

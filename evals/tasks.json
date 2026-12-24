@@ -3,28 +3,28 @@
     "id": "guard-block-tag-delete",
     "prompt": "The guard hook should block deleting git tags (`git tag -d <name>` and `git tag --delete <name>`) because tags are release history the user manages; creating or listing tags must stay allowed. Cover it in the guard tests.",
     "base": "HEAD",
-    "setup": "pnpm --dir learn-tool install --frozen-lockfile --silent && pnpm --dir analytics-tool install --frozen-lockfile --silent",
+    "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
     "check": "node --input-type=module -e \"const {checkToolCall:c}=await import('./hooks/guard-core.mjs');const b=(cmd)=>c({input:{command:cmd}});process.exit(b('git tag -d v1')&&b('git tag --delete v1')&&!b('git tag v2')&&!b('git tag -l')?0:1)\" && node --test scripts/guard.test.mjs"
   },
   {
     "id": "guard-env-templates",
     "prompt": "Bug: the guard blocks `.env.local.example` and `.env.production.sample`, which are secret-free templates agents need to read. Real env files like `.env.local` and `.env.production` must stay blocked.",
     "base": "HEAD",
-    "setup": "pnpm --dir learn-tool install --frozen-lockfile --silent && pnpm --dir analytics-tool install --frozen-lockfile --silent",
+    "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
     "check": "node --input-type=module -e \"const {checkToolCall:c}=await import('./hooks/guard-core.mjs');const r=(f)=>c({input:{file_path:f}});process.exit(!r('.env.local.example')&&!r('.env.production.sample')&&!r('.env.example')&&r('.env.local')&&r('.env.production')&&r('.env')?0:1)\" && node --test scripts/guard.test.mjs"
   },
   {
     "id": "verify-only-flag",
     "prompt": "Add an `--only <name>` flag to skills/verify-task/scripts/verify.mjs that runs just the named check (exit 2 with a clear message when no check has that name). Keep the existing behavior when the flag is absent, and add tests.",
     "base": "HEAD",
-    "setup": "pnpm --dir learn-tool install --frozen-lockfile --silent && pnpm --dir analytics-tool install --frozen-lockfile --silent",
+    "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
     "check": "d=$(mktemp -d) && mkdir -p $d/.ai-toolbox && echo '{\"verify\":{\"a\":\"true\",\"b\":\"exit 1\"}}' > $d/.ai-toolbox/project.json && (node skills/verify-task/scripts/verify.mjs --cwd $d --only a; test $? -eq 0) && (node skills/verify-task/scripts/verify.mjs --cwd $d --only b; test $? -eq 1) && (node skills/verify-task/scripts/verify.mjs --cwd $d --only zzz; test $? -eq 2) && node --test scripts/verify.test.mjs"
   },
   {
     "id": "verify-total-duration",
     "prompt": "In verify.mjs's human-readable report, end the first line (`VERIFY: PASS (checks from …)`) with ` · total <seconds>s`, the summed duration of all checks with one decimal. Update tests.",
     "base": "HEAD",
-    "setup": "pnpm --dir learn-tool install --frozen-lockfile --silent && pnpm --dir analytics-tool install --frozen-lockfile --silent",
+    "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
     "check": "d=$(mktemp -d) && mkdir -p $d/.ai-toolbox && echo '{\"verify\":{\"a\":\"true\"}}' > $d/.ai-toolbox/project.json && node skills/verify-task/scripts/verify.mjs --cwd $d | head -1 | grep -Eq '^VERIFY: PASS .* · total [0-9]+\\.[0-9]s$' && node --test scripts/verify.test.mjs"
   }
 ]

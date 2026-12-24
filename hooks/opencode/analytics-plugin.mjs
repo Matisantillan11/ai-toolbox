@@ -13,10 +13,10 @@ import {
 
 const AI_TOOLBOX_REPO_ROOT = "__AI_TOOLBOX_REPO_ROOT__"
 const ANALYTICS_SERVICE_URL = pathToFileURL(
-  path.join(AI_TOOLBOX_REPO_ROOT, "analytics-tool/src/analytics/service.js"),
+  path.join(AI_TOOLBOX_REPO_ROOT, "tools/analytics-tool/src/analytics/service.js"),
 )
 const ANALYTICS_INTENTS_URL = pathToFileURL(
-  path.join(AI_TOOLBOX_REPO_ROOT, "analytics-tool/src/analytics/intents.js"),
+  path.join(AI_TOOLBOX_REPO_ROOT, "tools/analytics-tool/src/analytics/intents.js"),
 )
 
 async function resolveProjectName(project, worktree) {

@@ -1,7 +1,7 @@
 {
   "verify": {
-    "toolbox": "node --test scripts/*.test.mjs opencode-plugin/*.test.mjs",
-    "learn-tool": "pnpm --dir learn-tool test",
-    "analytics-tool": "pnpm --dir analytics-tool test"
+    "toolbox": "node --test tests/*.test.mjs",
+    "learn-tool": "pnpm --dir tools/learn-tool test",
+    "analytics-tool": "pnpm --dir tools/analytics-tool test"
   }
 }
