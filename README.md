@@ -47,6 +47,8 @@ The toolbox is one agent — the session you talk to — using skills, following
 
 Run the toolbox tests with `node --test tests/*.test.mjs`. They need no API keys or agent CLIs. They cover the guard, report guard, verify, installer (into a temporary HOME for each agent), hook wiring for each agent, skill structure, each skill's bundled scripts, and manifest versions. `evals/run.mjs` is the opt-in tier: it drives the real agents and costs tokens. See [docs/DEVELOP.md](docs/DEVELOP.md).
 
+**Performance.** `node bench/run.mjs` measures two things: the context the toolbox adds per session, per prompt and per skill use (in estimated tokens), and each hook's wall time. `tests/bench.test.mjs` fails if the context grows past `bench/baseline.json`. `node bench/run.mjs --evals` summarizes live agent runs (time, tokens and cost per toolbox commit). Each run writes a report for human review, `bench/results/BENCH-<version>-RESULT.md`, with a score and grade for every skill and hook. How to use it and add scenarios: [bench/README.md](bench/README.md).
+
 ---
 
 ## Requirements
@@ -420,6 +422,7 @@ ai-toolbox/
 │   └── install.mjs              # Installer (install.sh bootstraps it)
 ├── tests/                       # Deterministic tier: node --test tests/*.test.mjs
 ├── evals/                       # Opt-in tier: real agents on reference tasks
+├── bench/                       # Time and token benchmark (run.mjs), baseline.json, results/BENCH-<version>-RESULT.md
 ├── .claude-plugin/ .codex-plugin/ .agents/plugins/   # Plugin and marketplace manifests (one version)
 └── docs/DEVELOP.md              # How to add a skill, a check or an agent
 ```

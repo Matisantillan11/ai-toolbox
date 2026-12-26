@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
+import path from "node:path"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
@@ -148,11 +149,12 @@ test("hooks: SessionStart prints the shared context and nothing else", async () 
 })
 
 test("docs: local Markdown links and the paths AGENTS.md names resolve", () => {
-  for (const doc of ["README.md", "AGENTS.md", "docs/DEVELOP.md"]) {
+  for (const doc of ["README.md", "AGENTS.md", "docs/DEVELOP.md", "bench/README.md"]) {
     const text = read(doc)
     for (const [, target] of text.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
       if (/^[a-z]+:/.test(target)) continue
-      assert.ok(existsSync(repoPath(target)), `${doc} links to missing ${target}`)
+      // Relative to the linking doc, the way Markdown resolves it.
+      assert.ok(existsSync(repoPath(path.posix.join(path.posix.dirname(doc), target))), `${doc} links to missing ${target}`)
     }
     for (const [, rel] of text.matchAll(/`((?:docs|scripts|hooks|tests|tools)\/[\w./-]+\.(?:md|mjs|json))`/g)) {
       // A skill's own `scripts/...` is named relative to that skill (verify-task's scripts/verify.mjs).

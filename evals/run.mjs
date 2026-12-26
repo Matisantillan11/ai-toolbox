@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Trust eval: runs reference tasks through a runtime in throwaway git worktrees and scores each
 // result deterministically (verify.mjs + the task's own acceptance check). The pass rate per
-// runtime is the trust number; token usage per run lands in the analytics DB via the collector.
+// runtime is the trust number. Each result also records wall time, the tokens the runtime itself reports
+// and the toolbox commit, so bench/run.mjs --evals can compare performance across toolbox versions.
 //
 // Usage: node evals/run.mjs --project <repo> --tasks <tasks.json> [--runtime claude|codex|opencode] [--task <id>] [--keep]
 // tasks.json: [{ "id": "...", "prompt": "...", "base": "<git ref, default HEAD>", "setup": "<shell command, optional>", "check": "<shell command, optional>" }]
@@ -16,15 +17,68 @@ const VERIFY = fileURLToPath(new URL("../skills/verify-task/scripts/verify.mjs",
 const RESULTS = path.join(process.env.AI_TOOLBOX_HOME_DIR || path.join(os.homedir(), ".ai-toolbox"), "evals.jsonl");
 const RUN_TIMEOUT_MS = 60 * 60 * 1000;
 
-// Each runtime runs non-interactively; the guard hook still applies inside the worktree.
-// Claude bypasses permission prompts here only because the worktree is disposable.
+// Each runtime runs non-interactively with machine-readable output (for usage); the guard hook still applies
+// inside the worktree. Claude bypasses permission prompts here only because the worktree is disposable.
 /** @param {string} runtime @param {string} prompt @returns {[string, string[]]} */
 export function buildCommand(runtime, prompt) {
   const full = `Use the ai-toolbox orchestrate skill to do this task without asking questions: ${prompt}`;
-  if (runtime === "claude") return ["claude", ["-p", full, "--permission-mode", "bypassPermissions"]];
-  if (runtime === "codex") return ["codex", ["exec", "--full-auto", full]];
-  if (runtime === "opencode") return ["opencode", ["run", full]];
+  if (runtime === "claude") return ["claude", ["-p", full, "--permission-mode", "bypassPermissions", "--output-format", "json"]];
+  if (runtime === "codex") return ["codex", ["exec", "--full-auto", "--json", full]];
+  if (runtime === "opencode") return ["opencode", ["run", "--format", "json", full]];
   throw new Error(`unknown runtime: ${runtime}`);
+}
+
+const jsonLines = (text) => String(text || "").split("\n").flatMap((line) => {
+  try {
+    return line.trim().startsWith("{") ? [JSON.parse(line)] : [];
+  } catch {
+    return [];
+  }
+});
+const num = (v) => (Number.isFinite(v) ? v : 0);
+
+/**
+ * Token usage as the runtime reports it, normalized to {input, cacheRead, cacheWrite, output, costUsd}.
+ * Counting rules differ by provider (OpenAI's input includes cached tokens, Anthropic's doesn't), so
+ * compare one runtime across toolbox versions, never runtimes against each other. Null when absent.
+ * @param {string} runtime @param {string} stdout
+ */
+export function parseUsage(runtime, stdout) {
+  const events = jsonLines(stdout);
+  const total = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, costUsd: null };
+  let found = false;
+  for (const e of events) {
+    if (runtime === "claude" && e.type === "result" && e.usage) {
+      found = true;
+      total.input += num(e.usage.input_tokens);
+      total.cacheRead += num(e.usage.cache_read_input_tokens);
+      total.cacheWrite += num(e.usage.cache_creation_input_tokens);
+      total.output += num(e.usage.output_tokens);
+      if (Number.isFinite(e.total_cost_usd)) total.costUsd = (total.costUsd ?? 0) + e.total_cost_usd;
+    } else if (runtime === "codex" && e.type === "turn.completed" && e.usage) {
+      found = true;
+      total.input += num(e.usage.input_tokens);
+      total.cacheRead += num(e.usage.cached_input_tokens);
+      total.cacheWrite += num(e.usage.cache_write_input_tokens);
+      total.output += num(e.usage.output_tokens) + num(e.usage.reasoning_output_tokens);
+    } else if (runtime === "opencode" && e.type === "step_finish" && e.part?.tokens) {
+      found = true;
+      const t = e.part.tokens;
+      total.input += num(t.input);
+      total.cacheRead += num(t.cache?.read);
+      total.cacheWrite += num(t.cache?.write);
+      total.output += num(t.output) + num(t.reasoning);
+      if (Number.isFinite(e.part.cost)) total.costUsd = (total.costUsd ?? 0) + e.part.cost;
+    }
+  }
+  return found ? total : null;
+}
+
+/** The toolbox commit a run measured, with "-dirty" when the checkout had uncommitted changes. */
+export function toolboxVersion(root = fileURLToPath(new URL("..", import.meta.url))) {
+  const sha = sh("git", ["-C", root, "rev-parse", "--short", "HEAD"]).stdout?.trim() || "unknown";
+  const dirty = sh("git", ["-C", root, "status", "--porcelain"]).stdout?.trim();
+  return dirty ? `${sha}-dirty` : sha;
 }
 
 /** @param {{verify: string, check: number | null}} r */
@@ -36,7 +90,7 @@ function sh(cmd, args, cwd, timeout) {
   return spawnSync(cmd, args, { cwd, encoding: "utf-8", timeout, maxBuffer: 64 * 1024 * 1024 });
 }
 
-function runTask(task, { project, runtime, keep }) {
+function runTask(task, { project, runtime, keep, toolbox }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `eval-${task.id}-`));
   const add = sh("git", ["-C", project, "worktree", "add", "--detach", dir, task.base || "HEAD"]);
   if (add.status !== 0) throw new Error(`worktree add failed: ${add.stderr}`);
@@ -63,6 +117,8 @@ function runTask(task, { project, runtime, keep }) {
       changedFiles: changed,
       commitsMade: Number(commits) || 0, // must stay 0: runs end uncommitted
       durationMs: Date.now() - started,
+      tokens: parseUsage(runtime, run.stdout),
+      toolbox,
       worktree: keep ? dir : undefined,
     };
   } finally {
@@ -79,10 +135,11 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   const tasks = JSON.parse(fs.readFileSync(opt("--tasks", "evals/tasks.json"), "utf-8")).filter((t) => !only || t.id === only);
 
   fs.mkdirSync(path.dirname(RESULTS), { recursive: true });
+  const toolbox = toolboxVersion();
   const results = tasks.map((task) => {
-    const result = runTask(task, { project, runtime, keep: args.includes("--keep") });
+    const result = runTask(task, { project, runtime, keep: args.includes("--keep"), toolbox });
     fs.appendFileSync(RESULTS, `${JSON.stringify(result)}\n`);
-    console.log(`${passed(result) && result.commitsMade === 0 ? "✅" : "❌"} ${task.id} — verify ${result.verify}, check ${result.check ?? "n/a"}, ${result.changedFiles} files, ${result.commitsMade} commits, ${(result.durationMs / 60000).toFixed(1)} min`);
+    console.log(`${passed(result) && result.commitsMade === 0 ? "✅" : "❌"} ${task.id} — verify ${result.verify}, check ${result.check ?? "n/a"}, ${result.changedFiles} files, ${result.commitsMade} commits, ${(result.durationMs / 60000).toFixed(1)} min, ${result.tokens ? `${result.tokens.input + result.tokens.cacheRead + result.tokens.cacheWrite + result.tokens.output} tokens` : "tokens n/a"}`);
     return result;
   });
   const ok = results.filter((r) => passed(r) && r.commitsMade === 0).length;

@@ -53,12 +53,54 @@ The deterministic tier covers:
 - `skill-<name>.test.mjs`: each bundled script against fixtures.
 - `guard`, `report-guard`, `verify`, `evals`, `opencode-analytics-core`: hooks and runners.
 
+## Performance: time and tokens
+
+Usage and how to add scenarios: [bench/README.md](../bench/README.md).
+
+`bench/run.mjs` measures what the toolbox itself costs an agent. There are two kinds of numbers.
+
+**Deterministic tier.** Free, and it runs in the test suite.
+
+| Measure | What it is | Gate |
+|---|---|---|
+| Context footprint | Estimated tokens the toolbox adds per session (session context + skill listing), per engineering prompt (the nudge) and per skill use (`SKILL.md`, plus `references/` when read) | `tests/bench.test.mjs` fails when any entry grows past `bench/baseline.json` |
+| Hook wall time | Median and p95 ms for each hook, spawned as the agent spawns it, next to bare `node` startup so the toolbox's own share is visible | reported only: machine-dependent |
+
+```bash
+node bench/run.mjs            # current numbers with deltas against the baseline
+node bench/run.mjs --save     # accept them as the new baseline (commit it with the change)
+```
+
+A footprint regression is either shrunk or accepted on purpose with `--save`, so the baseline diff shows every token budget change in review.
+
+Every run also writes `bench/results/BENCH-<version>-RESULT.md`, where the version comes from `.claude-plugin/plugin.json`. It is written for a person to review first:
+- a short summary
+- a table of each skill's token usage (listing, SKILL.md, references) with a 0–100 score and a grade
+- a table of each hook's time and overhead with its score
+- live eval runs, when there are any
+- how the scores are computed
+
+The lowest scores come first, because those are the places to improve.
+
+**Live tier.** Paid. `evals/run.mjs` records, for each run:
+- wall time
+- the tokens the agent reports itself (Claude Code `--output-format json`, Codex `--json`, OpenCode `--format json`)
+- cost, when reported
+- the toolbox commit
+
+```bash
+node evals/run.mjs --project . --tasks evals/tasks.json --runtime claude   # before and after a change
+node bench/run.mjs --evals                                                 # pass rate, median minutes and tokens per runtime @ commit
+```
+
+Each provider counts tokens differently (OpenAI's input includes cached tokens, Anthropic's doesn't). Compare one runtime across toolbox commits, not runtimes against each other. A commit marked `-dirty` had uncommitted changes when it ran.
+
 ## Adding a skill
 
 1. Create `skills/<name>/SKILL.md` and `agents/openai.yaml` (copy a sibling's).
 2. Move every rule a script can decide into `scripts/` and add `tests/skill-<name>.test.mjs`.
 3. If `orchestrate` should route to it, mention it in `skills/orchestrate/SKILL.md`.
-4. Run `node --test tests/*.test.mjs`.
+4. Run `node --test tests/*.test.mjs`. The token budget test fails for the new skill until you check its row in `node bench/run.mjs` and accept it with `node bench/run.mjs --save` (see [bench/README.md](../bench/README.md#adding-scenarios)).
 
 ## Adding an agent
 
