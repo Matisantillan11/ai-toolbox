@@ -51,7 +51,7 @@ test('treats "when" / "cuándo" as a question only with a question mark', () => 
 })
 
 test("stays silent when a skill is already named", () => {
-  silent("use the code-review skill on this")
+  silent("use the plan-expert skill on this")
   silent("usá la skill de verify-task")
   silent("use ai-toolbox:security-auditor on the diff")
   silent("$a11y-auditor the button component")

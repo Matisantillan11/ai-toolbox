@@ -45,4 +45,8 @@ export const LEGACY_AGENTS = [
   "implement-task-agent", "orchestrator-agent", "plan-expert-agent", "verify-task-agent",
 ]
 
+// Skills earlier versions shipped, with a phrase only the toolbox's copy contains, so installs remove
+// stale copies without touching a user's own skill of the same name.
+export const REMOVED_SKILLS = { "code-review": "Lint, types and tests are `verify-task`'s job" }
+
 export const toolboxHome = () => process.env.AI_TOOLBOX_HOME_DIR || path.join(home(), ".ai-toolbox")

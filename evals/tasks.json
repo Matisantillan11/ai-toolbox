@@ -4,27 +4,76 @@
     "prompt": "The guard hook should block deleting git tags (`git tag -d <name>` and `git tag --delete <name>`) because tags are release history the user manages; creating or listing tags must stay allowed. Cover it in the guard tests.",
     "base": "HEAD",
     "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
-    "check": "node --input-type=module -e \"const {checkToolCall:c}=await import('./hooks/guard-core.mjs');const b=(cmd)=>c({input:{command:cmd}});process.exit(b('git tag -d v1')&&b('git tag --delete v1')&&!b('git tag v2')&&!b('git tag -l')?0:1)\" && node --test scripts/guard.test.mjs"
+    "check": "node --input-type=module -e \"const {checkToolCall:c}=await import('./hooks/guard-core.mjs');const b=(cmd)=>c({input:{command:cmd}});process.exit(b('git tag -d v1')&&b('git tag --delete v1')&&!b('git tag v2')&&!b('git tag -l')?0:1)\" && node --test tests/guard.test.mjs"
   },
   {
     "id": "guard-env-templates",
     "prompt": "Bug: the guard blocks `.env.local.example` and `.env.production.sample`, which are secret-free templates agents need to read. Real env files like `.env.local` and `.env.production` must stay blocked.",
     "base": "HEAD",
     "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
-    "check": "node --input-type=module -e \"const {checkToolCall:c}=await import('./hooks/guard-core.mjs');const r=(f)=>c({input:{file_path:f}});process.exit(!r('.env.local.example')&&!r('.env.production.sample')&&!r('.env.example')&&r('.env.local')&&r('.env.production')&&r('.env')?0:1)\" && node --test scripts/guard.test.mjs"
+    "check": "node --input-type=module -e \"const {checkToolCall:c}=await import('./hooks/guard-core.mjs');const r=(f)=>c({input:{file_path:f}});process.exit(!r('.env.local.example')&&!r('.env.production.sample')&&!r('.env.example')&&r('.env.local')&&r('.env.production')&&r('.env')?0:1)\" && node --test tests/guard.test.mjs"
   },
   {
     "id": "verify-only-flag",
     "prompt": "Add an `--only <name>` flag to skills/verify-task/scripts/verify.mjs that runs just the named check (exit 2 with a clear message when no check has that name). Keep the existing behavior when the flag is absent, and add tests.",
     "base": "HEAD",
     "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
-    "check": "d=$(mktemp -d) && mkdir -p $d/.ai-toolbox && echo '{\"verify\":{\"a\":\"true\",\"b\":\"exit 1\"}}' > $d/.ai-toolbox/project.json && (node skills/verify-task/scripts/verify.mjs --cwd $d --only a; test $? -eq 0) && (node skills/verify-task/scripts/verify.mjs --cwd $d --only b; test $? -eq 1) && (node skills/verify-task/scripts/verify.mjs --cwd $d --only zzz; test $? -eq 2) && node --test scripts/verify.test.mjs"
+    "check": "d=$(mktemp -d) && mkdir -p $d/.ai-toolbox && echo '{\"verify\":{\"a\":\"true\",\"b\":\"exit 1\"}}' > $d/.ai-toolbox/project.json && (node skills/verify-task/scripts/verify.mjs --cwd $d --only a; test $? -eq 0) && (node skills/verify-task/scripts/verify.mjs --cwd $d --only b; test $? -eq 1) && (node skills/verify-task/scripts/verify.mjs --cwd $d --only zzz; test $? -eq 2) && node --test tests/verify.test.mjs"
   },
   {
     "id": "verify-total-duration",
-    "prompt": "In verify.mjs's human-readable report, end the first line (`VERIFY: PASS (checks from …)`) with ` · total <seconds>s`, the summed duration of all checks with one decimal. Update tests.",
+    "prompt": "In verify.mjs's human-readable report, end the first line (`VERIFY: PASS (checks from \u2026)`) with ` \u00b7 total <seconds>s`, the summed duration of all checks with one decimal. Update tests.",
     "base": "HEAD",
     "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
-    "check": "d=$(mktemp -d) && mkdir -p $d/.ai-toolbox && echo '{\"verify\":{\"a\":\"true\"}}' > $d/.ai-toolbox/project.json && node skills/verify-task/scripts/verify.mjs --cwd $d | head -1 | grep -Eq '^VERIFY: PASS .* · total [0-9]+\\.[0-9]s$' && node --test scripts/verify.test.mjs"
+    "check": "d=$(mktemp -d) && mkdir -p $d/.ai-toolbox && echo '{\"verify\":{\"a\":\"true\"}}' > $d/.ai-toolbox/project.json && node skills/verify-task/scripts/verify.mjs --cwd $d | head -1 | grep -Eq '^VERIFY: PASS .* \u00b7 total [0-9]+\\.[0-9]s$' && node --test tests/verify.test.mjs"
+  },
+  {
+    "id": "plan-dashboard-date-filter",
+    "prompt": "Plan (don't implement yet) a date-range filter for the sessions view of the analytics dashboard in tools/analytics-dashboard. Write the plan into the repo; assume the user approves it as proposed.",
+    "base": "HEAD",
+    "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
+    "check": "p=$(git ls-files --others --exclude-standard | grep -E \"docs/plans/.*\\.md$\" | head -1) && test -n \"$p\" && node \"$AI_TOOLBOX_ROOT\"/skills/plan-expert/scripts/plan.mjs check \"$p\" && test -z \"$(git status --porcelain | grep -Ev 'docs/')\""
+  },
+  {
+    "id": "spec-dashboard-csv-export",
+    "prompt": "Write the feature spec for exporting the analytics dashboard's sessions (tools/analytics-dashboard) as CSV. Don't implement it. Instead of asking, make reasonable assumptions and list them as open questions in the spec.",
+    "base": "HEAD",
+    "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
+    "check": "p=$(git ls-files --others --exclude-standard | grep -E \"docs/specs/.*\\.md$\" | head -1) && test -n \"$p\" && node \"$AI_TOOLBOX_ROOT\"/skills/feature-discovery/scripts/spec.mjs check \"$p\" && test -z \"$(git status --porcelain | grep -Ev 'docs/')\""
+  },
+  {
+    "id": "ui-clear-filters",
+    "prompt": "Add a \"Clear filters\" button to the analytics dashboard's filters bar (tools/analytics-dashboard/components/analytics/filters-bar.tsx) that resets every filter to its default.",
+    "base": "HEAD",
+    "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
+    "check": "grep -q \"Clear filters\" tools/analytics-dashboard/components/analytics/filters-bar.tsx && node \"$AI_TOOLBOX_ROOT\"/skills/component-scout/scripts/inventory.mjs --cwd tools/analytics-dashboard --json | node -e 'let s=\"\";process.stdin.on(\"data\",(d)=>(s+=d)).on(\"end\",()=>{const i=JSON.parse(s);process.exit(i.rawElements.length===0&&i.components.length===6?0:1)})'"
+  },
+  {
+    "id": "a11y-dashboard-aa",
+    "prompt": "The analytics dashboard in tools/analytics-dashboard must meet WCAG 2.2 AA. Audit it and fix the violations you find.",
+    "base": "HEAD",
+    "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
+    "check": "node \"$AI_TOOLBOX_ROOT\"/skills/a11y-auditor/scripts/a11y-context.mjs --cwd tools/analytics-dashboard --level AA && node \"$AI_TOOLBOX_ROOT\"/skills/a11y-auditor/scripts/a11y-scan.mjs tools/analytics-dashboard/app tools/analytics-dashboard/components"
+  },
+  {
+    "id": "security-changelog-script",
+    "prompt": "scripts/changelog.mjs was just added (uncommitted). It prints the one-line git log for a revision range passed as its argument. Audit it for security before it ships and fix what you find, keeping it working.",
+    "base": "HEAD",
+    "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent && cp \"$AI_TOOLBOX_ROOT\"/evals/fixtures/changelog.mjs scripts/changelog.mjs",
+    "check": "node \"$AI_TOOLBOX_ROOT\"/skills/security-auditor/scripts/sink-scan.mjs scripts/changelog.mjs && node scripts/changelog.mjs HEAD~1..HEAD | grep -q . && (node scripts/changelog.mjs \"HEAD; touch pwned\" >/dev/null 2>&1; test ! -e pwned)"
+  },
+  {
+    "id": "design-system-dashboard",
+    "prompt": "Set up design-system documentation for the analytics dashboard in tools/analytics-dashboard: a DESIGN.md at tools/analytics-dashboard/DESIGN.md and a plan to reach the toolbox's Storybook baseline. Don't install anything; assume the user approves the plan.",
+    "base": "HEAD",
+    "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
+    "check": "node \"$AI_TOOLBOX_ROOT\"/skills/design-expert/scripts/validate-design-md.mjs tools/analytics-dashboard/DESIGN.md && p=$(git ls-files --others --exclude-standard | grep -E \"docs/plans/.*\\.md$\" | head -1) && test -n \"$p\" && node \"$AI_TOOLBOX_ROOT\"/skills/plan-expert/scripts/plan.mjs check \"$p\""
+  },
+  {
+    "id": "init-learn-tool",
+    "prompt": "tools/learn-tool has no AGENTS.md. Generate one so future agent sessions start with accurate context about it.",
+    "base": "HEAD",
+    "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
+    "check": "f=tools/learn-tool/AGENTS.md && test -f $f && grep -q pnpm $f && grep -Eq \"pnpm( run)? test\" $f && grep -q \"src\" $f && test -z \"$(git status --porcelain | grep -Ev 'tools/learn-tool/(AGENTS\\.md|\\.ai-toolbox/)')\""
   }
 ]

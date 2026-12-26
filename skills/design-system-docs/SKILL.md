@@ -1,6 +1,6 @@
 ---
 name: design-system-docs
-description: Audit a project's design system documentation against the canonical Storybook baseline (Storybook 10, addon-docs + addon-a11y + addon-vitest + Chromatic, Vitest browser project, CSF3 co-located stories with AllVariants and play-function tests, a Foundations MDX page mirroring DESIGN.md). A script computes the score; if Storybook exists the skill adds a file-level gap report, if not an exact setup plan that ends at the baseline.
+description: Scores Storybook docs against the toolbox baseline by script; returns gaps or a setup plan.
 allowed-tools: Glob Read Grep Bash
 ---
 

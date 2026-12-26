@@ -1,7 +1,7 @@
 {
   "name": "ai-toolbox",
   "version": "3.0.0",
-  "description": "A curated set of skills and hooks for software teams. Covers accessibility auditing, code review, project initialization, design system management, and an end-to-end feature planning workflow kept in the GitHub repo.",
+  "description": "A curated set of skills and hooks for software teams. Covers accessibility auditing, completion checks, project initialization, design system management, and an end-to-end feature planning workflow kept in the GitHub repo.",
   "author": {
     "name": "Matias Santillan",
     "email": "matias1.santillan@gmail.com",
@@ -14,7 +14,6 @@
     "ai",
     "toolbox",
     "skills",
-    "code-review",
     "accessibility",
     "planning",
     "github",
@@ -26,7 +25,7 @@
   "interface": {
     "displayName": "AI Toolbox",
     "shortDescription": "Skills and hooks for software teams",
-    "longDescription": "A curated set of skills and hooks for software teams. Covers accessibility auditing, code review, project initialization, design system management, and an end-to-end feature planning workflow kept in the GitHub repo. Includes a Neural Knowledge Network (NKN) MCP server for persistent architectural decisions.",
+    "longDescription": "A curated set of skills and hooks for software teams. Covers accessibility auditing, completion checks, project initialization, design system management, and an end-to-end feature planning workflow kept in the GitHub repo. Includes a Neural Knowledge Network (NKN) MCP server for persistent architectural decisions.",
     "developerName": "Matias Santillan",
     "category": "Productivity",
     "capabilities": [
@@ -37,7 +36,7 @@
     "websiteURL": "https://github.com/Matisantillan11/ai-toolbox",
     "defaultPrompt": [
       "Use $plan-expert to plan out this task",
-      "Use $code-review to review my current changes",
+      "Use $verify-task to check my finished change",
       "Use $a11y-auditor to check accessibility"
     ]
   }

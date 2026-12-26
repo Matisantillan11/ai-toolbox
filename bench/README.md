@@ -44,15 +44,36 @@ Every run writes `bench/results/BENCH-<version>-RESULT.md`. `<version>` comes fr
 ### Measure real agent runs (paid)
 
 ```bash
-node evals/run.mjs --project . --tasks evals/tasks.json --runtime claude   # also: codex, opencode
-node bench/run.mjs --evals                                                 # pass rate, median minutes, tokens and cost per runtime @ commit
-node bench/run.mjs                                                         # adds the same table to the report
+node bench/run.mjs --live                                                  # runs evals/tasks.json with this checkout's toolbox, then writes the report
+node bench/run.mjs --control                                               # runs the same tasks without the toolbox (the baseline --live is compared to)
+node evals/run.mjs --project . --tasks evals/tasks.json --runtime claude   # only the toolbox runs (also: codex, opencode)
+node evals/run.mjs --project . --tasks evals/tasks.json --no-toolbox       # only the control runs (claude)
+node evals/run.mjs ... --task <id>                                         # a single task, to measure cost before a full run
+node bench/run.mjs --evals                                                 # pass rate, median minutes, tokens and cost per runtime @ commit and variant
 ```
+
+- **Toolbox runs** load this checkout's plugin with `--plugin-dir`, so they measure the commit they are labeled with, not the version installed from the marketplace.
+- **Control runs** (`--control`, or `evals/run.mjs --no-toolbox`) give the same agent the same task with the toolbox plugin disabled (`--settings` `enabledPlugins`) and a prompt that doesn't name it. The toolbox doesn't change them, so rerun them only when the tasks or the model change. Every `node bench/run.mjs` report compares the latest toolbox runs with the latest control run of each task, on the tasks both have, in *With vs without the toolbox*.
+- **Cost.** A small task costs about USD 0.80 per run. Run one task first (`--task <id>`) when the task list grows.
+
+#### Why measure without the toolbox
+
+The toolbox adds steps on top of the agent (reading context, scripts, verification, the report), so it will usually cost more and take longer. The control run doesn't measure that obvious cost. It answers whether the cost buys anything:
+
+- **It is the only way to see value.** A pass rate alone says nothing: "4/4 with the toolbox" could mean the toolbox helped, or that the agent solves those tasks alone. The first control run showed the second: the original four tasks pass 4/4 either way.
+- **More expensive isn't a given.** On larger tasks, the deterministic scripts can replace exploration (`inventory.mjs` instead of reading every component, `extract-tokens.mjs` instead of grepping CSS). Only the comparison shows where the toolbox saves and where it adds.
+- **It prices each improvement.** "+27% cost for +X% tasks solved" is what decides whether a skill stays.
+
+Read the table with **Passed** first: that is the value, and cost and time are its price. Tasks both variants pass are regression checks, not evidence of value. The toolbox earns its cost on tasks the agent alone gets wrong, so add tasks of that kind.
 
 How to run a before/after comparison:
 - Run the same tasks with the same runtime before and after the change, on committed trees.
 - Compare one runtime with itself. Providers count tokens differently (OpenAI's input includes cached tokens, Anthropic's doesn't), so runtimes can't be compared with each other.
 - Results are appended to `~/.ai-toolbox/evals.jsonl`. Set `AI_TOOLBOX_HOME_DIR` to keep them elsewhere.
+
+### A new eval task
+
+Add an entry to `evals/tasks.json`. Its `check` decides pass/fail deterministically. It runs in the task's worktree with `$AI_TOOLBOX_ROOT` pointing at the toolbox checkout, so it can call the skills' own scripts (for example `node "$AI_TOOLBOX_ROOT/skills/plan-expert/scripts/plan.mjs" check <file>`) even when the task's base commit predates them. Before paying for a run, confirm that the check fails on an untouched worktree and passes on a correct fix you apply by hand. Fixtures the task needs (for example a file with a planted vulnerability) live in `evals/fixtures/` and are copied in `setup`.
 
 ## Adding scenarios
 

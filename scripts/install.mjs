@@ -8,7 +8,7 @@ import os from "node:os"
 import path from "node:path"
 import readline from "node:readline/promises"
 import { fileURLToPath } from "node:url"
-import { LEGACY_AGENTS, PROVIDER_NAMES, PROVIDERS, toolboxHome } from "./providers.mjs"
+import { LEGACY_AGENTS, PROVIDER_NAMES, PROVIDERS, REMOVED_SKILLS, toolboxHome } from "./providers.mjs"
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const CLAUDE_MARKETPLACE_SOURCE = "https://github.com/Matisantillan11/ai-toolbox"
@@ -108,6 +108,10 @@ export function installSkills(repo, targetDir, provider) {
     fs.cpSync(path.join(repo, "skills", name), dest, { recursive: true })
     const file = path.join(dest, "SKILL.md")
     fs.writeFileSync(file, renderSkill(fs.readFileSync(file, "utf-8"), skillFields, name))
+  }
+  for (const [name, marker] of Object.entries(REMOVED_SKILLS)) {
+    const file = path.join(targetDir, name, "SKILL.md")
+    if (fs.existsSync(file) && fs.readFileSync(file, "utf-8").includes(marker)) fs.rmSync(path.join(targetDir, name), { recursive: true, force: true })
   }
   return names
 }

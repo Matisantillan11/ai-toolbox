@@ -1,12 +1,12 @@
 ---
 name: design-system-setup
-description: End-to-end design system setup — design-expert writes a canonical DESIGN.md, design-system-docs audits Storybook against the baseline (or plans its setup), and plan-expert turns the findings into a plan in the repo. Use when starting or improving a project's design system.
+description: Design system setup: DESIGN.md, Storybook audit, then a plan in the repo.
 allowed-tools: Glob Read Grep Write Bash AskUserQuestion
 ---
 
 # design-system-setup
 
-Three skills in an order that matters: the Storybook audit checks the Foundations page against `DESIGN.md`, and the plan is built from the audit, so each step needs the previous one's output.
+Three skills in an order that matters: the Storybook audit checks the Foundations page against `DESIGN.md`, and the plan is built from the audit, so each step needs the previous one's output. Run `node <this skill's directory>/scripts/stage.mjs` first and again after each step: it runs the siblings' validator and audit and names the next step, so a rerun resumes instead of starting over.
 
 1. **`design-expert`** — full scan and a `DESIGN.md` that passes its validation gate. Unresolved token references or broken front matter stop here; `_Not yet defined_` sections are fine (the source simply has no data).
 2. **`design-system-docs`** — the scored audit when Storybook exists, else the setup plan, using the `DESIGN.md` just written.

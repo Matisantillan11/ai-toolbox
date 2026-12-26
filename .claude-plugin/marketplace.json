@@ -23,7 +23,7 @@
       },
       "homepage": "https://github.com/Matisantillan11/ai-toolbox",
       "repository": "https://github.com/Matisantillan11/ai-toolbox",
-      "keywords": ["ai", "toolbox", "skills", "code-review", "accessibility", "planning", "github"],
+      "keywords": ["ai", "toolbox", "skills", "accessibility", "planning", "github"],
       "strict": true
     }
   ]

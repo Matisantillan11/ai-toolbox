@@ -71,8 +71,8 @@ export function parseAdded(diff) {
   return added;
 }
 
-/** @param {{cwd: string, base?: string, files?: string[]}} opts */
-export function scan({ cwd, base, files = [] }) {
+/** Lines to scan: added lines of the diff plus untracked files in full, or the given files. */
+export function changedLines({ cwd, base, files = [] }) {
   const lines = [];
   const addFile = (rel) => {
     const abs = path.resolve(cwd, rel);
@@ -90,6 +90,13 @@ export function scan({ cwd, base, files = [] }) {
     lines.push(...parseAdded(git(cwd, ["diff", "-U0", "--no-color", "--no-ext-diff", ...range]).out));
     if (!base) git(cwd, ["ls-files", "--others", "--exclude-standard"]).out.split("\n").filter(Boolean).forEach(addFile);
   }
+  return lines;
+}
+
+/** @param {{cwd: string, base?: string, files?: string[]}} opts */
+export function scan(opts) {
+  const { cwd } = opts;
+  const lines = changedLines(opts);
   const findings = [];
   for (const { file, line, text } of lines) {
     for (const { rule, secret } of scanLine(text)) findings.push({ file, line, rule, match: mask(secret) });

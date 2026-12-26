@@ -32,6 +32,19 @@ test("targets: all expands, duplicates collapse, unknown targets are usage error
   assert.equal(parseArgs(["--project", "x"]).project, path.resolve("x"))
 })
 
+test("installSkills removes the toolbox's copy of a dropped skill, never a user's skill of that name", () => {
+  const ours = tmp()
+  const theirs = tmp()
+  fs.mkdirSync(path.join(ours, "code-review"))
+  fs.writeFileSync(path.join(ours, "code-review", "SKILL.md"), "---\nname: code-review\n---\nLint, types and tests are `verify-task`'s job, so don't rerun them here.\n")
+  fs.mkdirSync(path.join(theirs, "code-review"))
+  fs.writeFileSync(path.join(theirs, "code-review", "SKILL.md"), "---\nname: code-review\n---\nMy team's review.\n")
+  installSkills(REPO_ROOT, ours, "codex")
+  installSkills(REPO_ROOT, theirs, "codex")
+  assert.ok(!fs.existsSync(path.join(ours, "code-review")))
+  assert.ok(fs.existsSync(path.join(theirs, "code-review", "SKILL.md")))
+})
+
 test("renderSkill keeps the file for Claude and only the provider's keys elsewhere", () => {
   const text = "---\nname: demo\ndescription: >\n  Folded\n  text\nallowed-tools: Read Bash\n---\n\n# body\n"
   assert.equal(renderSkill(text, null), text)

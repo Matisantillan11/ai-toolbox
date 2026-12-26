@@ -42,9 +42,7 @@ const QUESTION = new RegExp(`^[¿¡\\s]*(how|what|why|where|which|who|c[oó]mo|q
 const CONDITIONAL = new RegExp(`^[¿¡\\s]*(when|cu[aá]ndo)${END}`, "iu")
 
 export const NUDGE =
-  "This prompt looks like engineering work. Unless an ai-toolbox skill is already running for it in this session, " +
-  "invoke the ai-toolbox `orchestrate` skill first ($orchestrate in Codex); it reads the project context and picks the right skills, " +
-  "and ends at an uncommitted, verified diff. If the request is only a question or a lookup, answer it directly instead."
+  "Looks like engineering work: unless an ai-toolbox skill already runs for it, invoke the `orchestrate` skill ($orchestrate in Codex). Questions and lookups: answer directly."
 
 /** Skill folder names; an unreadable folder only loses the "names a skill" check. */
 function skillNames() {

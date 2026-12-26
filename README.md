@@ -14,7 +14,6 @@ Skills are reusable workflows invoked with a `/` command directly in Claude Code
 |---|---|---|
 | **init-project** | `/init-project` | Scans the codebase and generates an `AGENTS.md` with the detected stack, structure, and dev commands. Run this first on any new project. |
 | **orchestrate** | `/orchestrate` | Entry point for code-change work: states the goal (an uncommitted, verified diff), when each other skill helps, when delegating to a sub-agent pays off, and the completion criteria the Stop hook checks. |
-| **code-review** | `/code-review` | Read-only review against the project's own rules first (non-negotiables, Definition of Done), then correctness and structure. |
 | **security-auditor** | `/security-auditor` | Reviews the uncommitted diff (or a branch diff) for security flaws and runs stack-native dependency audits when available. |
 | **a11y-auditor** | `/a11y-auditor` | Audits code or components for accessibility barriers against WCAG 2.2 (A, AA, AAA). Auto-detects web vs. mobile stack. |
 | **feature-discovery** | `/feature-discovery` | Acts as a functional analyst to gather all feature requirements through structured questioning. Writes the spec to `docs/specs/` and can open a tracking GitHub issue. |
@@ -23,7 +22,7 @@ Skills are reusable workflows invoked with a `/` command directly in Claude Code
 | **design-system-docs** | `/design-system-docs` | Audits Storybook against a fixed baseline (Storybook 10, addon-docs/a11y/vitest, Chromatic, Vitest browser project, CSF3 co-located stories with `AllVariants` + `play` tests, Foundations MDX mirroring `DESIGN.md`) and outputs a scored, file-level gap report — or an exact setup plan when Storybook is absent. |
 | **component-scout** | `/component-scout` | Reads `DESIGN.md` and the Storybook docs, inventories every UI component and POC, classifies the request as component / poc / detect, maps each need to reuse / extend / new, recommends a composition pattern when it helps, and returns a reuse report or an implementation proposal. Read-only. |
 | **design-system-setup** | `/design-system-setup` | End-to-end design system setup. Runs `design-expert` → `design-system-docs` → `plan-expert` in sequence to document the design system, audit or plan Storybook, and write the execution plan into the repo. |
-| **verify-task** | `/verify-task` | Completion check, run once on the final diff: the project's checks through `scripts/verify.mjs` (verdict from exit codes), then code-review and the acceptance criteria. |
+| **verify-task** | `/verify-task` | Completion check, run once on the final diff: the project's checks through `scripts/verify.mjs` (verdict from exit codes), then the agent's built-in review (`/code-review`, Codex `/review`) and the acceptance criteria. |
 
 ### How it works: skills, not sub-agent roles
 
@@ -342,9 +341,6 @@ All skills accept optional arguments. Run without arguments and the skill will a
 ```bash
 # Scan the project and generate AGENTS.md
 /init-project
-
-# Review only files changed against main
-/code-review --base-branch main
 
 # Audit for WCAG AA compliance (default)
 /a11y-auditor

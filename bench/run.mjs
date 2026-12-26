@@ -6,6 +6,8 @@
 //   node bench/run.mjs --json         machine output
 //   node bench/run.mjs --runs <n>     hook timing samples per scenario (default 15)
 //   node bench/run.mjs --evals [file] summarize live agent runs (evals/run.mjs results) per toolbox commit
+//   node bench/run.mjs --live         also run the eval tasks with the toolbox first (paid, claude)
+//   node bench/run.mjs --control      also run them without the toolbox (paid), the baseline --live is compared against
 //
 // Footprint: the context the toolbox adds, measured from the files the agents load (per session, per
 // engineering prompt, per skill use). It is exact for a given tree, so tests/bench.test.mjs gates it
@@ -112,28 +114,60 @@ export function footprintRegressions(current, baseline) {
   return flatten(current).filter(([key, value]) => value > (base.get(key) ?? 0)).map(([key, value]) => ({ key, baseline: base.get(key) ?? 0, current: value }))
 }
 
-/** Live runs grouped by runtime and toolbox commit: pass rate, median duration and tokens. */
+/** Live runs grouped by runtime, toolbox commit and variant (toolbox, or the "none" control run). */
 export function summarizeEvals(lines) {
   const groups = new Map()
   for (const r of lines) {
-    const key = `${r.runtime} @ ${r.toolbox ?? "unknown"}`
+    const key = JSON.stringify([`${r.runtime} @ ${r.toolbox ?? "unknown"}`, r.variant ?? "toolbox"])
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(r)
   }
+  const cents = (usd) => (usd === null ? null : Math.round(usd * 100) / 100)
   const median = (xs) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null)
   return [...groups].map(([key, runs]) => {
     const withTokens = runs.filter((r) => r.tokens)
     const total = (t) => t.input + t.cacheRead + t.cacheWrite + t.output
+    const [group, variant] = JSON.parse(key)
     return {
-      group: key,
+      group,
+      variant,
       runs: runs.length,
       passed: runs.filter((r) => r.verify === "pass" && (r.check === null || r.check === 0) && !r.commitsMade).length,
       medianMinutes: runs.length ? Math.round(median(runs.map((r) => r.durationMs)) / 600) / 100 : null,
       medianTokens: median(withTokens.map((r) => total(r.tokens))),
       medianOutputTokens: median(withTokens.map((r) => r.tokens.output)),
-      medianCostUsd: median(withTokens.map((r) => r.tokens.costUsd).filter(Number.isFinite)),
+      medianCostUsd: cents(median(withTokens.map((r) => r.tokens.costUsd).filter(Number.isFinite))),
     }
   })
+}
+
+/**
+ * The latest toolbox runs against the control runs, on the tasks both have. The control (no toolbox) doesn't
+ * change when the toolbox does, so it is run rarely (`--control`) and its latest result per task is reused.
+ * @returns {{toolbox: object, control: object, tasks: number, controlFrom: string} | null}
+ */
+export function compareWithControl(lines) {
+  const latestPerTask = (runs) => [...new Map(runs.map((r) => [r.task, r])).values()]
+  const toolboxRuns = lines.filter((r) => (r.variant ?? "toolbox") === "toolbox")
+  const last = toolboxRuns.at(-1)
+  if (!last) return null
+  const withToolbox = latestPerTask(toolboxRuns.filter((r) => r.runtime === last.runtime && r.toolbox === last.toolbox))
+  const control = latestPerTask(lines.filter((r) => r.variant === "none" && r.runtime === last.runtime))
+  const tasks = new Set(withToolbox.map((r) => r.task).filter((id) => control.some((r) => r.task === id)))
+  if (!tasks.size) return null
+  const common = (runs) => runs.filter((r) => tasks.has(r.task))
+  return {
+    toolbox: summarizeEvals(common(withToolbox))[0],
+    control: summarizeEvals(common(control).map((r) => ({ ...r, toolbox: "control" })))[0],
+    tasks: tasks.size,
+    controlFrom: [...new Set(common(control).map((r) => r.toolbox))].join(", "),
+  }
+}
+
+const diff = (a, b) => {
+  if (a === null || a === undefined || b === null || b === undefined) return "-"
+  const d = Math.round((a - b) * 100) / 100
+  return `${d > 0 ? "+" : ""}${d}${b ? ` (${d > 0 ? "+" : ""}${Math.round((100 * (a - b)) / b)}%)` : ""}`
 }
 
 // ---- Scores: one 0-100 number per skill and hook, so a human can scan for what to improve first. ----
@@ -178,7 +212,7 @@ const signed = (now, then) => (then === undefined ? "new" : now === then ? "=" :
  * The human-first report: what was measured, how to read it, and where to act. Pure, so it is tested.
  * @param {object} report bench report @param {object | null} baseline @param {object[] | null} evals summarizeEvals output
  */
-export function renderReport(report, baseline, evals, { scripted = runsScript } = {}) {
+export function renderReport(report, baseline, evals, { scripted = runsScript, comparison = null } = {}) {
   const f = report.footprint
   const base = baseline?.footprint
   const skills = Object.entries(f.perSkillUse).map(([name, use]) => ({ name, use, s: scoreSkill(use, scripted(name)), was: base?.perSkillUse?.[name] }))
@@ -209,6 +243,7 @@ export function renderReport(report, baseline, evals, { scripted = runsScript } 
     `- **Skills score ${skillAvg}/100 (${grade(skillAvg)})** on average. Start with the lowest: ${worst}.`,
     `- **Hooks score ${hookAvg}/100 (${grade(hookAvg)})**. Bare \`node\` startup takes ${nodeMs} ms; the slowest hook adds ${slowest ? `${slowest.s.overhead} ms (${slowest.name})` : "nothing"} on top of it.`,
     `- **Every session pays ${session} tokens** before any work: the skill listing (${f.perSession.skillListing}) and the session context (${f.perSession.sessionContext}). Each engineering prompt adds ${f.perEngineeringPrompt.nudge} for the orchestrate nudge.`,
+    ...(comparison ? [`- **With vs without the toolbox** (${comparison.toolbox.group}, ${comparison.tasks} shared tasks): passed ${comparison.toolbox.passed}/${comparison.toolbox.runs} vs ${comparison.control.passed}/${comparison.control.runs}, median cost USD ${comparison.toolbox.medianCostUsd ?? "-"} vs ${comparison.control.medianCostUsd ?? "-"}, median ${comparison.toolbox.medianMinutes ?? "-"} vs ${comparison.control.medianMinutes ?? "-"} min.`] : []),
     "",
     "## Skills: token usage and score",
     "",
@@ -234,11 +269,30 @@ export function renderReport(report, baseline, evals, { scripted = runsScript } 
       ? [
           "From `evals/run.mjs` (paid runs). Token counts follow each provider's own rules, so compare a runtime with itself across commits.",
           "",
-          "| Runtime @ commit | Runs | Passed | Median min | Median tokens | Median output | Median cost USD |",
-          "|---|---:|---:|---:|---:|---:|---:|",
-          ...evals.map((e) => `| ${e.group} | ${e.runs} | ${e.passed} | ${e.medianMinutes ?? "-"} | ${e.medianTokens ?? "-"} | ${e.medianOutputTokens ?? "-"} | ${e.medianCostUsd ?? "-"} |`),
+          "| Runtime @ commit | Variant | Runs | Passed | Median min | Median tokens | Median output | Median cost USD |",
+          "|---|---|---:|---:|---:|---:|---:|---:|",
+          ...evals.map((e) => `| ${e.group} | ${e.variant === "none" ? "without toolbox" : "toolbox"} | ${e.runs} | ${e.passed} | ${e.medianMinutes ?? "-"} | ${e.medianTokens ?? "-"} | ${e.medianOutputTokens ?? "-"} | ${e.medianCostUsd ?? "-"} |`),
+          "",
+          "### With vs without the toolbox",
+          "",
+          ...(comparison
+            ? ((T, C) => [
+                `${comparison.tasks} tasks both variants ran: the toolbox at ${T.group}, the control from ${comparison.controlFrom}. The control runs the same agent on the same task with the toolbox plugin disabled and a prompt that doesn't name it. *Δ* is toolbox minus control.`,
+                "",
+                "**How to read it.** The toolbox always adds steps on top of the agent, so cost and time usually go up. The question this table answers is whether that buys anything: **Passed** is the value, cost and time are its price. Tasks both variants pass catch regressions but can't show value; the toolbox earns its cost on tasks the agent alone gets wrong.",
+                "",
+                "| Metric | With toolbox | Without | Δ |",
+                "|---|---:|---:|---:|",
+                `| Passed | ${T.passed}/${T.runs} | ${C.passed}/${C.runs} | ${diff(T.passed / T.runs, C.passed / C.runs)} |`,
+                `| Median minutes | ${T.medianMinutes ?? "-"} | ${C.medianMinutes ?? "-"} | ${diff(T.medianMinutes, C.medianMinutes)} |`,
+                `| Median tokens | ${T.medianTokens ?? "-"} | ${C.medianTokens ?? "-"} | ${diff(T.medianTokens, C.medianTokens)} |`,
+                `| Median output tokens | ${T.medianOutputTokens ?? "-"} | ${C.medianOutputTokens ?? "-"} | ${diff(T.medianOutputTokens, C.medianOutputTokens)} |`,
+                `| Median cost USD | ${T.medianCostUsd ?? "-"} | ${C.medianCostUsd ?? "-"} | ${diff(T.medianCostUsd, C.medianCostUsd)} |`,
+                `| Context paid every session (est. tokens) | ${session} | 0 | +${session} |`,
+              ])(comparison.toolbox, comparison.control)
+            : ["No control run yet. `node bench/run.mjs --control` runs the tasks without the toolbox (paid); rerun it only when the tasks or the model change."]),
         ]
-      : ["No live runs recorded yet. Run `node evals/run.mjs --project . --tasks evals/tasks.json --runtime claude` (paid), then rerun the benchmark to include time, tokens and cost per run here."]),
+      : ["No live runs recorded yet. `node bench/run.mjs --live` runs the eval tasks with the toolbox (paid) and adds time, tokens and cost here; `--control` adds the same tasks without it, for comparison."]),
     "",
     "## How the scores are computed",
     "",
@@ -295,6 +349,14 @@ export async function main(argv = process.argv.slice(2)) {
     console.error("bench: --runs needs a positive integer")
     return 2
   }
+  // Paid runs. --live: the eval tasks with this checkout's toolbox. --control: the same tasks without it, rerun
+  // only when the tasks or the model change, since the toolbox doesn't affect it.
+  const runtime = opt("--runtime", "claude")
+  for (const [flag, extra, label] of [["--live", [], "with toolbox"], ["--control", ["--no-toolbox"], "without toolbox"]]) {
+    if (!argv.includes(flag)) continue
+    console.error(`\nlive runs (${runtime}, ${label}) — paid`)
+    spawnSync(process.execPath, [path.join(ROOT, "evals", "run.mjs"), "--project", ROOT, "--tasks", path.join(ROOT, "evals", "tasks.json"), "--runtime", runtime, ...extra], { stdio: ["ignore", "inherit", "inherit"] })
+  }
   const { toolboxVersion } = await import(path.join(ROOT, "evals", "run.mjs"))
   const report = {
     version: pluginVersion(),
@@ -311,10 +373,11 @@ export async function main(argv = process.argv.slice(2)) {
   else printReport(report, argv.includes("--save") ? null : baseline)
   if (argv.includes("--save")) console.error(`\nbaseline saved to ${path.relative(process.cwd(), BASELINE)}`)
 
-  const evals = fs.existsSync(EVALS) ? summarizeEvals(fs.readFileSync(EVALS, "utf-8").split("\n").filter(Boolean).map((l) => JSON.parse(l))) : null
+  const lines = fs.existsSync(EVALS) ? fs.readFileSync(EVALS, "utf-8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : null
+  const evals = lines && summarizeEvals(lines)
   const md = reportPath(report.version)
   fs.mkdirSync(path.dirname(md), { recursive: true })
-  fs.writeFileSync(md, renderReport(report, argv.includes("--save") ? null : baseline, evals))
+  fs.writeFileSync(md, renderReport(report, argv.includes("--save") ? null : baseline, evals, { comparison: lines && compareWithControl(lines) }))
   console.error(`report written to ${path.relative(process.cwd(), md)}`)
   return 0
 }

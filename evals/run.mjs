@@ -4,9 +4,11 @@
 // runtime is the trust number. Each result also records wall time, the tokens the runtime itself reports
 // and the toolbox commit, so bench/run.mjs --evals can compare performance across toolbox versions.
 //
-// Usage: node evals/run.mjs --project <repo> --tasks <tasks.json> [--runtime claude|codex|opencode] [--task <id>] [--keep]
+// Usage: node evals/run.mjs --project <repo> --tasks <tasks.json> [--runtime claude|codex|opencode] [--task <id>] [--no-toolbox] [--keep]
+// --no-toolbox: control run (claude only) with the toolbox plugin disabled and a prompt that does not name it.
 // tasks.json: [{ "id": "...", "prompt": "...", "base": "<git ref, default HEAD>", "setup": "<shell command, optional>", "check": "<shell command, optional>" }]
 // `setup` runs in the fresh worktree before the agent (e.g. installing dependencies the checks need).
+// Both `setup` and `check` see $AI_TOOLBOX_ROOT, the toolbox checkout under test.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -20,9 +22,25 @@ const RUN_TIMEOUT_MS = 60 * 60 * 1000;
 // Each runtime runs non-interactively with machine-readable output (for usage); the guard hook still applies
 // inside the worktree. Claude bypasses permission prompts here only because the worktree is disposable.
 /** @param {string} runtime @param {string} prompt @returns {[string, string[]]} */
-export function buildCommand(runtime, prompt) {
+const TOOLBOX_ROOT = fileURLToPath(new URL("..", import.meta.url));
+
+/** The installed plugin's id (`<plugin>@<marketplace>`), from this checkout's manifests. */
+export function pluginId(root = TOOLBOX_ROOT) {
+  const read = (f) => JSON.parse(fs.readFileSync(path.join(root, ".claude-plugin", f), "utf-8")).name;
+  return `${read("plugin.json")}@${read("marketplace.json")}`;
+}
+
+/** @param {boolean} [toolbox] false = control run: same agent and task, toolbox plugin disabled. */
+export function buildCommand(runtime, prompt, toolboxRoot = TOOLBOX_ROOT, toolbox = true) {
+  if (!toolbox) {
+    if (runtime !== "claude") throw new Error(`--no-toolbox is only supported for claude (${runtime} has no per-run plugin switch)`);
+    const settings = JSON.stringify({ enabledPlugins: { [pluginId(toolboxRoot)]: false } });
+    return ["claude", ["-p", `Do this task without asking questions: ${prompt}`, "--settings", settings, "--permission-mode", "bypassPermissions", "--output-format", "json"]];
+  }
   const full = `Use the ai-toolbox orchestrate skill to do this task without asking questions: ${prompt}`;
-  if (runtime === "claude") return ["claude", ["-p", full, "--permission-mode", "bypassPermissions", "--output-format", "json"]];
+  // --plugin-dir loads this checkout's skills and hooks, so the run measures the toolbox it is labeled with,
+  // not whatever version the user has installed from the marketplace.
+  if (runtime === "claude") return ["claude", ["-p", full, "--plugin-dir", toolboxRoot, "--permission-mode", "bypassPermissions", "--output-format", "json"]];
   if (runtime === "codex") return ["codex", ["exec", "--full-auto", "--json", full]];
   if (runtime === "opencode") return ["opencode", ["run", "--format", "json", full]];
   throw new Error(`unknown runtime: ${runtime}`);
@@ -75,7 +93,7 @@ export function parseUsage(runtime, stdout) {
 }
 
 /** The toolbox commit a run measured, with "-dirty" when the checkout had uncommitted changes. */
-export function toolboxVersion(root = fileURLToPath(new URL("..", import.meta.url))) {
+export function toolboxVersion(root = TOOLBOX_ROOT) {
   const sha = sh("git", ["-C", root, "rev-parse", "--short", "HEAD"]).stdout?.trim() || "unknown";
   const dirty = sh("git", ["-C", root, "status", "--porcelain"]).stdout?.trim();
   return dirty ? `${sha}-dirty` : sha;
@@ -86,21 +104,25 @@ export function passed(r) {
   return r.verify === "pass" && (r.check === null || r.check === 0);
 }
 
-function sh(cmd, args, cwd, timeout) {
-  return spawnSync(cmd, args, { cwd, encoding: "utf-8", timeout, maxBuffer: 64 * 1024 * 1024 });
+function sh(cmd, args, cwd, timeout, env = process.env) {
+  return spawnSync(cmd, args, { cwd, encoding: "utf-8", timeout, maxBuffer: 64 * 1024 * 1024, env });
 }
 
-function runTask(task, { project, runtime, keep, toolbox }) {
+// setup and check get the checkout under test, so checks can use its deterministic scripts
+// even when the task's base commit predates them.
+const TASK_ENV = { ...process.env, AI_TOOLBOX_ROOT: TOOLBOX_ROOT };
+
+function runTask(task, { project, runtime, keep, toolbox, variant }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `eval-${task.id}-`));
   const add = sh("git", ["-C", project, "worktree", "add", "--detach", dir, task.base || "HEAD"]);
   if (add.status !== 0) throw new Error(`worktree add failed: ${add.stderr}`);
   const started = Date.now();
   try {
-    if (task.setup && sh("sh", ["-c", task.setup], dir).status !== 0) throw new Error(`setup failed for ${task.id}`);
-    const [cmd, args] = buildCommand(runtime, task.prompt);
+    if (task.setup && sh("sh", ["-c", task.setup], dir, undefined, TASK_ENV).status !== 0) throw new Error(`setup failed for ${task.id}`);
+    const [cmd, args] = buildCommand(runtime, task.prompt, TOOLBOX_ROOT, variant === "toolbox");
     const run = sh(cmd, args, dir, RUN_TIMEOUT_MS);
     const verify = sh("node", [VERIFY, "--cwd", dir, "--json"], dir);
-    const check = task.check ? sh("sh", ["-c", task.check], dir).status : null;
+    const check = task.check ? sh("sh", ["-c", task.check], dir, undefined, TASK_ENV).status : null;
     const changed = sh("git", ["status", "--porcelain"], dir).stdout.split("\n").filter(Boolean).length;
     const commits = sh("git", ["rev-list", "--count", `${task.base || "HEAD"}..HEAD`], dir).stdout.trim();
     let verifyStatus = "error";
@@ -110,6 +132,7 @@ function runTask(task, { project, runtime, keep, toolbox }) {
     return {
       task: task.id,
       runtime,
+      variant,
       at: new Date().toISOString(),
       agentExit: run.status,
       verify: verifyStatus,
@@ -136,13 +159,15 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
 
   fs.mkdirSync(path.dirname(RESULTS), { recursive: true });
   const toolbox = toolboxVersion();
+  const variant = args.includes("--no-toolbox") ? "none" : "toolbox";
+  if (variant === "none") buildCommand(runtime, "", TOOLBOX_ROOT, false); // fail fast on runtimes without a switch
   const results = tasks.map((task) => {
-    const result = runTask(task, { project, runtime, keep: args.includes("--keep"), toolbox });
+    const result = runTask(task, { project, runtime, keep: args.includes("--keep"), toolbox, variant });
     fs.appendFileSync(RESULTS, `${JSON.stringify(result)}\n`);
-    console.log(`${passed(result) && result.commitsMade === 0 ? "✅" : "❌"} ${task.id} — verify ${result.verify}, check ${result.check ?? "n/a"}, ${result.changedFiles} files, ${result.commitsMade} commits, ${(result.durationMs / 60000).toFixed(1)} min, ${result.tokens ? `${result.tokens.input + result.tokens.cacheRead + result.tokens.cacheWrite + result.tokens.output} tokens` : "tokens n/a"}`);
+    console.log(`${passed(result) && result.commitsMade === 0 ? "✅" : "❌"} ${task.id}${variant === "none" ? " (no toolbox)" : ""} — verify ${result.verify}, check ${result.check ?? "n/a"}, ${result.changedFiles} files, ${result.commitsMade} commits, ${(result.durationMs / 60000).toFixed(1)} min, ${result.tokens ? `${result.tokens.input + result.tokens.cacheRead + result.tokens.cacheWrite + result.tokens.output} tokens` : "tokens n/a"}`);
     return result;
   });
   const ok = results.filter((r) => passed(r) && r.commitsMade === 0).length;
-  console.log(`\n${runtime}: ${ok}/${results.length} passed · results appended to ${RESULTS}`);
+  console.log(`\n${runtime}${variant === "none" ? " without toolbox" : ""}: ${ok}/${results.length} passed · results appended to ${RESULTS}`);
   process.exit(ok === results.length ? 0 : 1);
 }

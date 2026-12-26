@@ -7,7 +7,7 @@ import test from "node:test"
 import { fileURLToPath } from "node:url"
 
 import {
-  estimateTokens, footprint, footprintRegressions, grade, hookTimings, linearScore, pluginVersion, renderReport, reportPath, scenarios, scoreHook, scoreSkill, summarizeEvals,
+  estimateTokens, footprint, footprintRegressions, grade, hookTimings, linearScore, pluginVersion, renderReport, reportPath, scenarios, scoreHook, scoreSkill, summarizeEvals, compareWithControl,
 } from "../bench/run.mjs"
 import { parseUsage } from "../evals/run.mjs"
 
@@ -66,6 +66,9 @@ test("summarizeEvals groups by runtime and toolbox commit", () => {
   const summary = summarizeEvals([run("aaa", 60000, 10), run("aaa", 120000, 30, "fail"), run("bbb", 30000, 5), { ...run("bbb", 30000, 5), tokens: null }])
   assert.deepEqual(summary.map((s) => [s.group, s.runs, s.passed, s.medianOutputTokens]), [["claude @ aaa", 2, 1, 30], ["claude @ bbb", 2, 2, 5]])
   assert.equal(summary[1].medianMinutes, 0.5)
+  assert.equal(summary[0].medianCostUsd, null, "no cost reported")
+  const priced = summarizeEvals([{ ...run("ccc", 60000, 1), tokens: { input: 1, cacheRead: 0, cacheWrite: 0, output: 1, costUsd: 0.8429705999999998 } }])
+  assert.equal(priced[0].medianCostUsd, 0.84)
 })
 
 test("CLI: bad --runs and a missing evals file exit 2", () => {
@@ -116,10 +119,48 @@ test("BENCH report: version in the name, summary first, every skill and hook sco
 })
 
 test("BENCH report: live runs appear when evals exist", () => {
-  const evals = [{ group: "claude @ abc1234", runs: 2, passed: 1, medianMinutes: 3.5, medianTokens: 12000, medianOutputTokens: 900, medianCostUsd: 0.4 }]
+  const evals = [{ group: "claude @ abc1234", variant: "toolbox", runs: 2, passed: 1, medianMinutes: 3.5, medianTokens: 12000, medianOutputTokens: 900, medianCostUsd: 0.4 }]
   const md = renderReport(sample, null, evals, { scripted: () => false })
-  assert.match(md, /\| claude @ abc1234 \| 2 \| 1 \| 3\.5 \| 12000 \| 900 \| 0\.4 \|/)
+  assert.match(md, /\| claude @ abc1234 \| toolbox \| 2 \| 1 \| 3\.5 \| 12000 \| 900 \| 0\.4 \|/)
   assert.match(md, /no baseline \(first run\)/)
+  assert.match(md, /No control run yet\. `node bench\/run\.mjs --control`/)
+})
+
+test("compareWithControl: latest toolbox commit against the latest control per task, on shared tasks only", () => {
+  const run = (task, toolbox, variant, passed, costUsd) => ({ task, runtime: "claude", toolbox, variant, verify: passed ? "pass" : "fail", check: 0, commitsMade: 0, durationMs: 60000, tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 1, costUsd } })
+  const lines = [
+    run("a", "old", "none", false, 9), // superseded by the later control run of task a
+    run("a", "c1", "toolbox", false, 9),
+    run("a", "c0", "none", false, 0.5),
+    run("b", "c0", "none", true, 0.5),
+    run("a", "c2", "toolbox", true, 1),
+    run("b", "c2", "toolbox", true, 1),
+    run("z", "c2", "toolbox", true, 1), // no control for z: left out
+  ]
+  const c = compareWithControl(lines)
+  assert.equal(c.tasks, 2)
+  assert.equal(c.controlFrom, "c0")
+  assert.deepEqual([c.toolbox.group, c.toolbox.passed, c.toolbox.runs, c.toolbox.medianCostUsd], ["claude @ c2", 2, 2, 1])
+  assert.deepEqual([c.control.passed, c.control.runs, c.control.medianCostUsd], [1, 2, 0.5])
+  assert.equal(compareWithControl(lines.filter((r) => r.variant !== "none")), null)
+})
+
+test("BENCH report: the comparison table, its reading guide and the summary line", () => {
+  const sum = (group, passed, min, tokens, output, cost) => ({ group, variant: "toolbox", runs: 4, passed, medianMinutes: min, medianTokens: tokens, medianOutputTokens: output, medianCostUsd: cost })
+  const comparison = { toolbox: sum("claude @ abc1234", 4, 1, 1000, 500, 0.8), control: sum("claude @ control", 2, 2, 800, 1000, 1), tasks: 4, controlFrom: "c0" }
+  const md = renderReport(sample, null, [comparison.toolbox], { scripted: () => false, comparison })
+  assert.match(md, /\*\*With vs without the toolbox\*\* \(claude @ abc1234, 4 shared tasks\): passed 4\/4 vs 2\/4, median cost USD 0\.8 vs 1, median 1 vs 2 min\./)
+  assert.match(md, /4 tasks both variants ran: the toolbox at claude @ abc1234, the control from c0\./)
+  assert.match(md, /\*\*How to read it\.\*\* .*\*\*Passed\*\* is the value, cost and time are its price/)
+  assert.match(md, /\| Passed \| 4\/4 \| 2\/4 \| \+0\.5 \(\+100%\) \|/)
+  assert.match(md, /\| Median tokens \| 1000 \| 800 \| \+200 \(\+25%\) \|/)
+  assert.match(md, /\| Median cost USD \| 0\.8 \| 1 \| -0\.2 \(-20%\) \|/)
+  assert.match(md, /\| Context paid every session \(est\. tokens\) \| 250 \| 0 \| \+250 \|/)
+})
+
+test("summarizeEvals keeps the control run apart from the toolbox runs of the same commit", () => {
+  const r = (variant) => ({ runtime: "claude", toolbox: "abc", variant, verify: "pass", check: 0, commitsMade: 0, durationMs: 60000, tokens: null })
+  assert.deepEqual(summarizeEvals([r(undefined), r("none"), r("toolbox")]).map((s) => [s.group, s.variant, s.runs]), [["claude @ abc", "toolbox", 2], ["claude @ abc", "none", 1]])
 })
 
 test("coverage: every hook script the agents run has a timing scenario", () => {
