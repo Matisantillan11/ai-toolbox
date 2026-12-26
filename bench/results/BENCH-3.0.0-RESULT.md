@@ -4,7 +4,7 @@
 
 | Run | |
 |---|---|
-| Toolbox commit | `1a08685-dirty` |
+| Toolbox commit | `eada076-dirty` |
 | Machine | darwin-arm64 Apple M5 Pro, Node v24.21.0 |
 | Hook samples | 15 per scenario |
 | Compared with | baseline from `1a08685-dirty` |
@@ -12,9 +12,9 @@
 ## Summary
 
 - **Skills score 99/100 (A)** on average. Start with the lowest: `orchestrate` (96, A), `design-expert` (96, A), `feature-discovery` (97, A).
-- **Hooks score 99/100 (A)**. Bare `node` startup takes 17.8 ms; the slowest hook adds 9.9 ms (report-guard (code-change turn)) on top of it.
+- **Hooks score 99/100 (A)**. Bare `node` startup takes 17.5 ms; the slowest hook adds 10.1 ms (report-guard (code-change turn)) on top of it.
 - **Every session pays 400 tokens** before any work: the skill listing (331) and the session context (69). Each engineering prompt adds 43 for the orchestrate nudge.
-- **With vs without the toolbox** (claude @ 1a08685-dirty, 11 shared tasks): passed 11/11 vs 8/11, median cost USD 0.8 vs 0.73, median 0.91 vs 0.84 min.
+- **With vs without the toolbox** (claude @ eada076, 11 shared tasks): passed 11/11 vs 11/11, median cost USD 0.83 vs 0.69, median 1.11 vs 0.88 min.
 
 ## Skills: token usage and score
 
@@ -41,14 +41,14 @@ Wall time as the agent spawns each hook. *Overhead* is the median minus bare `no
 
 | Hook | Median ms | p95 ms | Overhead ms | Score | Grade |
 |---|---:|---:|---:|---:|:---:|
-| _node startup (reference)_ | 17.8 | 20.3 | - | - | - |
-| session-start | 19.4 | 22.3 | 1.6 | **100** | A |
-| orchestrate-nudge (engineering prompt) | 22.7 | 25.1 | 4.9 | **100** | A |
-| orchestrate-nudge (question) | 22.4 | 24.2 | 4.6 | **100** | A |
-| guard (allowed command) | 19.7 | 21.8 | 1.9 | **100** | A |
-| guard (blocked command) | 19.4 | 21.2 | 1.6 | **100** | A |
-| report-guard (code-change turn) | 27.7 | 29.1 | 9.9 | **95** | A |
-| token-collector (Stop) | 20.6 | 23.2 | 2.8 | **100** | A |
+| _node startup (reference)_ | 17.5 | 18.9 | - | - | - |
+| session-start | 19.7 | 20.8 | 2.2 | **100** | A |
+| orchestrate-nudge (engineering prompt) | 22.3 | 23.5 | 4.8 | **100** | A |
+| orchestrate-nudge (question) | 20.9 | 23.2 | 3.4 | **100** | A |
+| guard (allowed command) | 20.1 | 22.2 | 2.6 | **100** | A |
+| guard (blocked command) | 19.2 | 21 | 1.7 | **100** | A |
+| report-guard (code-change turn) | 27.6 | 30 | 10.1 | **95** | A |
+| token-collector (Stop) | 20.9 | 23.5 | 3.4 | **100** | A |
 
 ## Live agent runs
 
@@ -58,20 +58,22 @@ From `evals/run.mjs` (paid runs). Token counts follow each provider's own rules,
 |---|---|---:|---:|---:|---:|---:|---:|
 | claude @ 1a08685-dirty | toolbox | 19 | 16 | 0.93 | 807021 | 4792 | 0.81 |
 | claude @ 1a08685-dirty | without toolbox | 15 | 12 | 0.63 | 583338 | 2671 | 0.67 |
+| claude @ eada076 | toolbox | 11 | 11 | 1.11 | 899435 | 4790 | 0.83 |
+| claude @ eada076 | without toolbox | 11 | 11 | 0.88 | 582742 | 3841 | 0.69 |
 
 ### With vs without the toolbox
 
-11 tasks both variants ran: the toolbox at claude @ 1a08685-dirty, the control from 1a08685-dirty. The control runs the same agent on the same task with the toolbox plugin disabled and a prompt that doesn't name it. *Δ* is toolbox minus control.
+11 tasks both variants ran: the toolbox at claude @ eada076, the control from eada076. The control runs the same agent on the same task with the toolbox plugin disabled and a prompt that doesn't name it. *Δ* is toolbox minus control.
 
 **How to read it.** The toolbox always adds steps on top of the agent, so cost and time usually go up. The question this table answers is whether that buys anything: **Passed** is the value, cost and time are its price. Tasks both variants pass catch regressions but can't show value; the toolbox earns its cost on tasks the agent alone gets wrong.
 
 | Metric | With toolbox | Without | Δ |
 |---|---:|---:|---:|
-| Passed | 11/11 | 8/11 | +0.27 (+37%) |
-| Median minutes | 0.91 | 0.84 | +0.07 (+8%) |
-| Median tokens | 807021 | 590033 | +216988 (+37%) |
-| Median output tokens | 4641 | 4061 | +580 (+14%) |
-| Median cost USD | 0.8 | 0.73 | +0.07 (+10%) |
+| Passed | 11/11 | 11/11 | 0 (0%) |
+| Median minutes | 1.11 | 0.88 | +0.23 (+26%) |
+| Median tokens | 899435 | 582742 | +316693 (+54%) |
+| Median output tokens | 4790 | 3841 | +949 (+25%) |
+| Median cost USD | 0.83 | 0.69 | +0.14 (+20%) |
 | Context paid every session (est. tokens) | 400 | 0 | +400 |
 
 ## How the scores are computed
