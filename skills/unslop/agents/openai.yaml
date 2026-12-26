@@ -1,0 +1,4 @@
+interface:
+  display_name: "Unslop"
+  short_description: "Clean AI noise and over-engineering from a change"
+  default_prompt: "Use $unslop to clean up this change."

@@ -22,7 +22,7 @@ allowed-tools: Read Grep Glob Edit Write Bash AskUserQuestion mcp__ai__toolbox__
 
 Follow the surrounding code; stay in scope. Delegate only independent or wide-read work.
 
-**Done.** Run `verify-task` once on the final diff; fix and re-run, at most 3 rounds. Add `security-auditor` for auth, input, secrets or dependencies, `a11y-auditor` for UI. Before reporting, record what the next session would relearn: project docs, else `nkn_learn` (`project: "shared"` for cross-project), and `nkn_update` / `nkn_delete` stale entries.
+**Done.** Run `unslop` on the diff, then `verify-task` once on the final diff; fix and re-run, at most 3 rounds. Add `security-auditor` for auth, input, secrets or dependencies, `a11y-auditor` for UI. Before reporting, record what the next session would relearn: project docs, else `nkn_learn` (`project: "shared"` for cross-project), and `nkn_update` / `nkn_delete` stale entries.
 
 End with (the Stop hook checks it):
 

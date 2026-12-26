@@ -4,16 +4,16 @@
 
 | Run | |
 |---|---|
-| Toolbox commit | `eada076-dirty` |
+| Toolbox commit | `13b59da-dirty` |
 | Machine | darwin-arm64 Apple M5 Pro, Node v24.21.0 |
 | Hook samples | 15 per scenario |
-| Compared with | baseline from `1a08685-dirty` |
+| Compared with | no baseline (first run) |
 
 ## Summary
 
-- **Skills score 99/100 (A)** on average. Start with the lowest: `orchestrate` (96, A), `design-expert` (96, A), `feature-discovery` (97, A).
-- **Hooks score 99/100 (A)**. Bare `node` startup takes 17.5 ms; the slowest hook adds 10.1 ms (report-guard (code-change turn)) on top of it.
-- **Every session pays 400 tokens** before any work: the skill listing (331) and the session context (69). Each engineering prompt adds 43 for the orchestrate nudge.
+- **Skills score 98/100 (A)** on average. Start with the lowest: `unslop` (94, A), `orchestrate` (96, A), `design-expert` (96, A).
+- **Hooks score 98/100 (A)**. Bare `node` startup takes 27.3 ms; the slowest hook adds 16.6 ms (report-guard (code-change turn)) on top of it.
+- **Every session pays 434 tokens** before any work: the skill listing (365) and the session context (69). Each engineering prompt adds 43 for the orchestrate nudge.
 - **With vs without the toolbox** (claude @ eada076, 11 shared tasks): passed 11/11 vs 11/11, median cost USD 0.83 vs 0.69, median 1.11 vs 0.88 min.
 
 ## Skills: token usage and score
@@ -22,18 +22,19 @@ Tokens are estimates (about 4 characters per token). *Listing* is paid in every 
 
 | Skill | Listing | SKILL.md | References | Δ SKILL.md | Script | Load | Session | Score | Grade |
 |---|---:|---:|---:|---:|:---:|---:|---:|---:|:---:|
-| `orchestrate` | 29 | 593 | 267 | = | yes | 91 | 100 | **96** | A |
-| `design-expert` | 25 | 579 | 2465 | = | yes | 92 | 100 | **96** | A |
-| `feature-discovery` | 35 | 536 | 0 | = | yes | 94 | 100 | **97** | A |
-| `a11y-auditor` | 28 | 503 | 1556 | = | yes | 95 | 100 | **98** | A |
-| `verify-task` | 27 | 465 | 0 | = | yes | 97 | 100 | **99** | A |
-| `security-auditor` | 28 | 458 | 380 | = | yes | 97 | 100 | **99** | A |
-| `design-system-docs` | 28 | 450 | 4756 | = | yes | 98 | 100 | **99** | A |
-| `init-project` | 22 | 413 | 0 | = | yes | 99 | 100 | **100** | A |
-| `component-scout` | 28 | 409 | 802 | = | yes | 100 | 100 | **100** | A |
-| `design-system-setup` | 24 | 399 | 0 | = | yes | 100 | 100 | **100** | A |
-| `plan-expert` | 33 | 365 | 0 | = | yes | 100 | 100 | **100** | A |
-| `create-issue` | 24 | 331 | 0 | = | yes | 100 | 100 | **100** | A |
+| `unslop` | 34 | 697 | 0 | new | yes | 87 | 100 | **94** | A |
+| `orchestrate` | 29 | 599 | 267 | new | yes | 91 | 100 | **96** | A |
+| `design-expert` | 25 | 579 | 2465 | new | yes | 92 | 100 | **96** | A |
+| `feature-discovery` | 35 | 536 | 0 | new | yes | 94 | 100 | **97** | A |
+| `a11y-auditor` | 28 | 503 | 1556 | new | yes | 95 | 100 | **98** | A |
+| `verify-task` | 27 | 465 | 0 | new | yes | 97 | 100 | **99** | A |
+| `security-auditor` | 28 | 458 | 380 | new | yes | 97 | 100 | **99** | A |
+| `design-system-docs` | 28 | 450 | 4756 | new | yes | 98 | 100 | **99** | A |
+| `init-project` | 22 | 413 | 0 | new | yes | 99 | 100 | **100** | A |
+| `component-scout` | 28 | 409 | 802 | new | yes | 100 | 100 | **100** | A |
+| `design-system-setup` | 24 | 399 | 0 | new | yes | 100 | 100 | **100** | A |
+| `plan-expert` | 33 | 365 | 0 | new | yes | 100 | 100 | **100** | A |
+| `create-issue` | 24 | 331 | 0 | new | yes | 100 | 100 | **100** | A |
 
 ## Hooks: performance and score
 
@@ -41,14 +42,14 @@ Wall time as the agent spawns each hook. *Overhead* is the median minus bare `no
 
 | Hook | Median ms | p95 ms | Overhead ms | Score | Grade |
 |---|---:|---:|---:|---:|:---:|
-| _node startup (reference)_ | 17.5 | 18.9 | - | - | - |
-| session-start | 19.7 | 20.8 | 2.2 | **100** | A |
-| orchestrate-nudge (engineering prompt) | 22.3 | 23.5 | 4.8 | **100** | A |
-| orchestrate-nudge (question) | 20.9 | 23.2 | 3.4 | **100** | A |
-| guard (allowed command) | 20.1 | 22.2 | 2.6 | **100** | A |
-| guard (blocked command) | 19.2 | 21 | 1.7 | **100** | A |
-| report-guard (code-change turn) | 27.6 | 30 | 10.1 | **95** | A |
-| token-collector (Stop) | 20.9 | 23.5 | 3.4 | **100** | A |
+| _node startup (reference)_ | 27.3 | 32.5 | - | - | - |
+| session-start | 30.4 | 33.3 | 3.1 | **100** | A |
+| orchestrate-nudge (engineering prompt) | 34.6 | 37.7 | 7.3 | **98** | A |
+| orchestrate-nudge (question) | 32.3 | 34.8 | 5 | **100** | A |
+| guard (allowed command) | 30.5 | 32.8 | 3.2 | **100** | A |
+| guard (blocked command) | 30.8 | 33 | 3.5 | **100** | A |
+| report-guard (code-change turn) | 43.9 | 46.3 | 16.6 | **88** | B |
+| token-collector (Stop) | 30.7 | 33.3 | 3.4 | **100** | A |
 
 ## Live agent runs
 
@@ -74,7 +75,7 @@ From `evals/run.mjs` (paid runs). Token counts follow each provider's own rules,
 | Median tokens | 899435 | 582742 | +316693 (+54%) |
 | Median output tokens | 4790 | 3841 | +949 (+25%) |
 | Median cost USD | 0.83 | 0.69 | +0.14 (+20%) |
-| Context paid every session (est. tokens) | 400 | 0 | +400 |
+| Context paid every session (est. tokens) | 434 | 0 | +434 |
 
 ## How the scores are computed
 
