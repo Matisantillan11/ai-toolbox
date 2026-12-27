@@ -1,0 +1,279 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "ai-toolbox development workflow",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "spec-path",
+        "label": "Spec path (medium/high)",
+        "focus": [
+          "explore",
+          "impact",
+          "propose",
+          "apply",
+          "verify",
+          "sync"
+        ],
+        "note": "Agree requirements, design and tasks before code; archive them with the code."
+      },
+      {
+        "id": "inline-path",
+        "label": "Inline path (low)",
+        "focus": [
+          "explore",
+          "impact",
+          "inline",
+          "tripwire",
+          "verify"
+        ],
+        "note": "Low impact skips the proposal; the diff tripwire escalates drifted work."
+      },
+      {
+        "id": "loops",
+        "label": "Loops back",
+        "focus": [
+          "verify",
+          "apply",
+          "propose",
+          "tripwire"
+        ],
+        "note": "Verify only reports: gaps return to apply, wrong requirements to propose."
+      }
+    ]
+  },
+  "lanes": [
+    {
+      "id": "understand",
+      "label": "Understand (read-only)"
+    },
+    {
+      "id": "spec",
+      "label": "Spec path · medium / high"
+    },
+    {
+      "id": "inline",
+      "label": "Inline path · low",
+      "variant": "exception"
+    }
+  ],
+  "phases": [
+    {
+      "id": "p-understand",
+      "label": "Explore + rate",
+      "fromCol": 0,
+      "toCol": 1
+    },
+    {
+      "id": "p-build",
+      "label": "Propose + build",
+      "fromCol": 2,
+      "toCol": 3,
+      "variant": "emphasis"
+    },
+    {
+      "id": "p-close",
+      "label": "Verify + archive",
+      "fromCol": 4,
+      "toCol": 5,
+      "variant": "dashed"
+    }
+  ],
+  "mainPath": [
+    "explore",
+    "impact",
+    "propose",
+    "apply",
+    "verify",
+    "sync"
+  ],
+  "nodes": [
+    {
+      "id": "explore",
+      "lane": "understand",
+      "col": 0,
+      "type": "frontend",
+      "label": "explore",
+      "sublabel": "code first · writes nothing",
+      "width": 150
+    },
+    {
+      "id": "impact",
+      "lane": "understand",
+      "col": 1,
+      "type": "security",
+      "label": "impact",
+      "sublabel": "low / medium / high",
+      "tag": "impact.mjs",
+      "width": 150
+    },
+    {
+      "id": "propose",
+      "lane": "spec",
+      "col": 2,
+      "type": "backend",
+      "label": "propose",
+      "sublabel": "→ docs/changes/<name>",
+      "tag": "approval loop",
+      "width": 150
+    },
+    {
+      "id": "apply",
+      "lane": "spec",
+      "col": 3,
+      "type": "backend",
+      "label": "apply <name>",
+      "sublabel": "task by task → unslop",
+      "width": 150
+    },
+    {
+      "id": "verify",
+      "lane": "spec",
+      "col": 4,
+      "type": "security",
+      "label": "verify-task",
+      "sublabel": "scorecard, report-only",
+      "width": 150
+    },
+    {
+      "id": "sync",
+      "lane": "spec",
+      "col": 5,
+      "type": "messagebus",
+      "label": "sync <name>",
+      "sublabel": "→ docs/specs · docs/completed",
+      "width": 170
+    },
+    {
+      "id": "inline",
+      "lane": "inline",
+      "col": 2,
+      "type": "backend",
+      "label": "Implement inline",
+      "sublabel": "2–3 criteria → unslop",
+      "width": 150
+    },
+    {
+      "id": "tripwire",
+      "lane": "inline",
+      "col": 3,
+      "type": "security",
+      "label": "Tripwire",
+      "sublabel": "impact.mjs --diff",
+      "width": 150
+    }
+  ],
+  "edges": [
+    {
+      "id": "explore-impact",
+      "from": "explore",
+      "to": "impact",
+      "variant": "default"
+    },
+    {
+      "id": "impact-propose",
+      "from": "impact",
+      "to": "propose",
+      "label": "medium / high",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "left"
+    },
+    {
+      "id": "impact-inline",
+      "from": "impact",
+      "to": "inline",
+      "label": "low",
+      "variant": "default",
+      "role": "branch"
+    },
+    {
+      "id": "propose-apply",
+      "from": "propose",
+      "to": "apply",
+      "label": "approved",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "apply-verify",
+      "from": "apply",
+      "to": "verify",
+      "variant": "default"
+    },
+    {
+      "id": "inline-tripwire",
+      "from": "inline",
+      "to": "tripwire",
+      "variant": "default",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "tripwire-verify",
+      "from": "tripwire",
+      "to": "verify",
+      "label": "still low",
+      "variant": "default",
+      "fromSide": "right",
+      "toSide": "bottom"
+    },
+    {
+      "id": "verify-sync",
+      "from": "verify",
+      "to": "sync",
+      "label": "archive-ready",
+      "variant": "emphasis"
+    },
+    {
+      "id": "verify-apply",
+      "from": "verify",
+      "to": "apply",
+      "label": "gaps, ≤ 3 rounds",
+      "variant": "dashed",
+      "role": "return"
+    },
+    {
+      "id": "tripwire-propose",
+      "from": "tripwire",
+      "to": "propose",
+      "label": "drifted",
+      "variant": "security",
+      "role": "error",
+      "fromSide": "top",
+      "toSide": "bottom"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "explore · impact",
+      "items": [
+        "Code is the source of truth; specs and docs/completed add history",
+        "Open questions force at least medium",
+        "Tier = highest of criticality, reversibility, observability, raised by auth / billing / migration / CI / dependency paths"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "propose · apply",
+      "items": [
+        "Draft shown in chat, written only after explicit approval",
+        "Delta specs hold only ADDED / MODIFIED / REMOVED requirements",
+        "Vertical-slice tasks, ticked - [x] at sourcePath:line; unslop always runs last"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "verify-task · sync",
+      "items": [
+        "Completeness, Correctness, Coherence; Critical / Warning / Suggestion issues",
+        "A wrong requirement goes back to propose",
+        "sync is all or nothing: open tasks or drifted specs write nothing"
+      ]
+    }
+  ]
+}
