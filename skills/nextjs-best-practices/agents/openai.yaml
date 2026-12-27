@@ -1,0 +1,10 @@
+interface:
+  display_name: "Next.js Best Practices"
+  short_description: "Write a Next.js FOUNDATIONS.md for the installed Next and React versions"
+  default_prompt: "Use $nextjs-best-practices to write this app's FOUNDATIONS.md."
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "ai__toolbox"
+      description: "AI Toolbox NKN and analytics MCP server"

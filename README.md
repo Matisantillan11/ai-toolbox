@@ -12,11 +12,13 @@ Skills are reusable workflows invoked with a `/` command directly in Claude Code
 
 | Skill | Command | What it does |
 |---|---|---|
-| **init-project** | `/init-project` | Scans the codebase and generates an `AGENTS.md` with the detected stack, structure, and dev commands. Run this first on any new project. |
+| **init-project** | `/init-project` | Writes or updates the docs that rule agents' work: `AGENTS.md`, `CLAUDE.md`, `FOUNDATIONS.md`, `DESIGN.md`, `SEO.md`, `ACCESSIBILITY.md` and `SECURITY.md`, specific to the project. Single app: all at the root. Monorepo: the root keeps `AGENTS.md` and `CLAUDE.md`, each app gets its own docs by kind (frontend, backend, library). `scripts/docs-plan.mjs` decides placement, `scripts/docs-check.mjs` gates the result. Run this first on any project. |
+| **nextjs-best-practices** | `/nextjs-best-practices` | Writes or updates a Next.js `FOUNDATIONS.md` for the installed Next/React versions (or the latest stable on a blank project), from the project's real conventions. |
+| **nodejs-best-practices** | `/nodejs-best-practices` | Writes or updates a backend `FOUNDATIONS.md` (Node + TypeScript, Hono, Drizzle, PostgreSQL) for the installed versions, or the current LTS / latest stable on a blank project. `scripts/versions.mjs` resolves them. |
 | **orchestrate** | `/orchestrate` | Entry point for code-change work. Runs the spec-driven workflow (see below) and ends at a verified diff with the completion report the Stop hook checks. |
 | **security-auditor** | `/security-auditor` | Reviews the uncommitted diff (or a branch diff) for security flaws and runs stack-native dependency audits when available. |
 | **a11y-auditor** | `/a11y-auditor` | Audits code or components for accessibility barriers against WCAG 2.2 (A, AA, AAA). Auto-detects web vs. mobile stack. |
-| **explore** | `/explore` | Read-only context before a change: code first (the source of truth), then living specs, completed changes and memory. Writes nothing; open questions push the work to `propose`. |
+| **explore** | `/explore` | Read-only context before a change: code first (the source of truth), then living specs, completed changes and memory. `scripts/related.mjs` finds the specs, open and past changes, and code that mention the request in one call. Writes nothing; open questions push the work to `propose`. |
 | **impact** | `/impact` | Rates reach (callers, contracts, external consumers) and risk (criticality, reversibility, observability). `scripts/impact.mjs` turns the ratings and touched paths into a tier: low works inline, medium/high go to `propose`. |
 | **propose** | `/propose` | Interviews, designs and drafts the change in chat until you approve it, then writes `docs/changes/<name>/`: `proposal.md`, delta specs, `design.md` and vertical-slice `tasks.md`. Never writes code. |
 | **apply** | `/apply <name>` | Implements an approved change task by task, checking each one off, then runs `unslop`. Stops when `docs/changes/<name>/` doesn't exist. |
@@ -340,7 +342,7 @@ Open Claude Code in any project and run:
 /init-project
 ```
 
-If the skill runs and produces an `AGENTS.md` file, the plugin is working.
+If the skill runs and produces an `AGENTS.md` and a `CLAUDE.md`, the plugin is working.
 
 ---
 
@@ -351,8 +353,9 @@ If the skill runs and produces an `AGENTS.md` file, the plugin is working.
 All skills accept optional arguments. Run without arguments and the skill will ask for what it needs.
 
 ```bash
-# Scan the project and generate AGENTS.md
+# Write or update the agent docs (AGENTS, CLAUDE, FOUNDATIONS, DESIGN, SEO, ACCESSIBILITY, SECURITY)
 /init-project
+/init-project --kind backend   # blank project: no package.json yet
 
 # Audit for WCAG AA compliance (default)
 /a11y-auditor

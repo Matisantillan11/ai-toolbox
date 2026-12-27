@@ -1,6 +1,6 @@
 {
   "name": "ai-toolbox",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "A curated set of skills and hooks for software teams. Covers accessibility auditing, completion checks, project initialization, design system management, and an end-to-end feature planning workflow kept in the GitHub repo.",
   "author": {
     "name": "Matias Santillan",

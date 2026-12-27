@@ -1,6 +1,12 @@
 # Visual craft and overload
 
-The surface mode sets the bar: Operate rewards familiarity and precision (over-decorated buttons, display fonts on labels and invented affordances are defects); Persuade needs a point of view and one clear action; Read needs measure and rhythm; Experience lets the work lead.
+## Surface mode
+
+The surface mode sets the bar:
+- **Operate** (app UI, dashboards, settings, tools): familiarity is a feature; over-decorated buttons, display fonts on labels and invented affordances are defects.
+- **Persuade** (landing, marketing, pricing): a point of view and one clear action; blandness is a defect.
+- **Read** (docs, articles): comprehension first, measure and rhythm.
+- **Experience** (portfolios, galleries): the work leads, chrome recedes.
 
 ## Hierarchy
 

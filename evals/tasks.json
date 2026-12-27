@@ -74,6 +74,13 @@
     "prompt": "tools/learn-tool has no AGENTS.md. Generate one so future agent sessions start with accurate context about it.",
     "base": "HEAD",
     "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
-    "check": "f=tools/learn-tool/AGENTS.md && test -f $f && grep -q pnpm $f && grep -Eq \"pnpm( run)? test\" $f && grep -q \"src\" $f && test -z \"$(git status --porcelain | grep -Ev 'tools/learn-tool/(AGENTS\\.md|\\.ai-toolbox/)')\""
+    "check": "f=tools/learn-tool/AGENTS.md && test -f $f && grep -q pnpm $f && grep -Eq \"pnpm( run)? test\" $f && grep -q \"src\" $f && test -z \"$(git status --porcelain | grep -Ev 'tools/learn-tool/([A-Z]+\\.md|\\.ai-toolbox/)')\""
+  },
+  {
+    "id": "init-docs-learn-tool",
+    "prompt": "Initialize the agent docs for tools/learn-tool so agents working there follow its real conventions. Don't ask questions.",
+    "base": "HEAD",
+    "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
+    "check": "node \"$AI_TOOLBOX_ROOT\"/skills/init-project/scripts/docs-check.mjs --cwd tools/learn-tool && grep -q '^@AGENTS.md' tools/learn-tool/CLAUDE.md && test -z \"$(git status --porcelain | grep -Ev 'tools/learn-tool/([A-Z]+\\.md|\\.ai-toolbox/)')\""
   }
 ]

@@ -1,13 +1,13 @@
 {
-  "version": "4.0.0",
-  "toolbox": "71606ec-dirty",
+  "version": "4.1.0",
+  "toolbox": "9fb4ba4-dirty",
   "node": "v24.21.0",
   "machine": "darwin-arm64 Apple M5 Pro",
   "runs": 15,
   "footprint": {
     "perSession": {
       "sessionContext": 69,
-      "skillListing": 542
+      "skillListing": 612
     },
     "perEngineeringPrompt": {
       "nudge": 43
@@ -49,14 +49,14 @@
         "references": 0
       },
       "explore": {
-        "listing": 31,
-        "skill": 342,
+        "listing": 27,
+        "skill": 311,
         "references": 0
       },
       "frontend-craft": {
-        "listing": 48,
-        "skill": 844,
-        "references": 2426
+        "listing": 32,
+        "skill": 396,
+        "references": 2473
       },
       "impact": {
         "listing": 35,
@@ -64,9 +64,19 @@
         "references": 0
       },
       "init-project": {
-        "listing": 22,
-        "skill": 413,
+        "listing": 37,
+        "skill": 377,
         "references": 0
+      },
+      "nextjs-best-practices": {
+        "listing": 34,
+        "skill": 635,
+        "references": 1836
+      },
+      "nodejs-best-practices": {
+        "listing": 41,
+        "skill": 611,
+        "references": 1902
       },
       "orchestrate": {
         "listing": 38,
@@ -102,44 +112,44 @@
   },
   "hooks": {
     "node startup (reference)": {
-      "median": 27.3,
-      "p95": 31.3,
-      "min": 26
+      "median": 26.9,
+      "p95": 28.3,
+      "min": 26.1
     },
     "session-start": {
-      "median": 30.4,
-      "p95": 31.7,
+      "median": 29.7,
+      "p95": 32,
       "min": 28.1
     },
     "orchestrate-nudge (engineering prompt)": {
-      "median": 33.4,
-      "p95": 37.7,
-      "min": 32.3
+      "median": 34.5,
+      "p95": 39.5,
+      "min": 33.5
     },
     "orchestrate-nudge (question)": {
-      "median": 32,
-      "p95": 33.9,
-      "min": 31
+      "median": 33.5,
+      "p95": 36.3,
+      "min": 31.7
     },
     "guard (allowed command)": {
-      "median": 30,
-      "p95": 32.2,
-      "min": 27.5
+      "median": 30.4,
+      "p95": 31.9,
+      "min": 28.8
     },
     "guard (blocked command)": {
-      "median": 29.6,
-      "p95": 34.3,
-      "min": 27.9
+      "median": 30.2,
+      "p95": 31.7,
+      "min": 29
     },
     "report-guard (code-change turn)": {
-      "median": 40.8,
-      "p95": 42.2,
-      "min": 38.9
+      "median": 42.4,
+      "p95": 45.7,
+      "min": 40.5
     },
     "token-collector (Stop)": {
-      "median": 30.2,
-      "p95": 33,
-      "min": 28.9
+      "median": 30.7,
+      "p95": 33.4,
+      "min": 29.7
     }
   }
 }

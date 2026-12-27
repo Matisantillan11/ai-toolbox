@@ -1,23 +1,17 @@
 ---
 name: explore
-description: Read-only context gathering before a change: code first, then specs, completed changes and memory. Writes nothing.
+description: Read-only context before a change: code first, then specs, past changes and memory. Writes nothing.
 allowed-tools: Read Grep Glob Bash mcp__ai__toolbox__nkn_recall
 ---
 
 # explore
 
-Learn what the user is really asking for, and what it touches, before anything is decided. It generates nothing by default: its findings feed `impact` and `propose`.
+Learn what is really asked and what it touches before anything is decided. It writes nothing; its findings feed `impact` and `propose`.
 
-**Sources, in order of trust.** Code is the primary source of truth, because a spec can be out of date:
-1. **Code:** the files, symbols and tests the request touches, and who calls them (codegraph when the project has an index, else Grep).
-2. **Living specs:** `docs/specs/<capability>/spec.md` for the requirements in force.
-3. **History:** `docs/completed/<name>/` for related past changes, `docs/changes/` for work in flight that may overlap, and `nkn_recall` (`project`: the repo name) for conventions.
+**Look up** with `node <this skill's directory>/scripts/related.mjs <key terms>`: the living specs (`docs/specs/`), open changes that may overlap, completed changes, and the code files that mention them. Then read, in order of trust:
+1. **Code**, the source of truth: the files and symbols it touches and who calls them (codegraph when indexed, else Grep).
+2. **Living specs** for the requirements in force; when one disagrees with the code, say so and trust the code.
+3. **History:** related completed changes and `nkn_recall` (`project`: the repo name).
 4. **The request:** the issue (`gh issue view <n> --comments`) or the user's words.
 
-When a spec and the code disagree, say so and trust the code.
-
-**Report** in a few lines:
-- what is being asked, in your own words;
-- the files and symbols it touches (path:line) and who depends on them;
-- related specs, past changes and overlapping open changes;
-- **open questions:** anything the request leaves undecided. Any open question makes the work at least medium impact.
+**Report** in a few lines: the ask in your own words; files and symbols touched (path:line) and who depends on them; related specs and changes, flagging overlapping open ones; **open questions**. Any open question makes the work at least medium impact.
