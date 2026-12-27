@@ -22,24 +22,24 @@
   },
   {
     "id": "verify-total-duration",
-    "prompt": "In verify.mjs's human-readable report, end the first line (`VERIFY: PASS (checks from \u2026)`) with ` \u00b7 total <seconds>s`, the summed duration of all checks with one decimal. Update tests.",
+    "prompt": "In verify.mjs's human-readable report, end the first line (`VERIFY: PASS (checks from …)`) with ` · total <seconds>s`, the summed duration of all checks with one decimal. Update tests.",
     "base": "HEAD",
     "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
-    "check": "d=$(mktemp -d) && mkdir -p $d/.ai-toolbox && echo '{\"verify\":{\"a\":\"true\"}}' > $d/.ai-toolbox/project.json && node skills/verify-task/scripts/verify.mjs --cwd $d | head -1 | grep -Eq '^VERIFY: PASS .* \u00b7 total [0-9]+\\.[0-9]s$' && node --test tests/verify.test.mjs"
+    "check": "d=$(mktemp -d) && mkdir -p $d/.ai-toolbox && echo '{\"verify\":{\"a\":\"true\"}}' > $d/.ai-toolbox/project.json && node skills/verify-task/scripts/verify.mjs --cwd $d | head -1 | grep -Eq '^VERIFY: PASS .* · total [0-9]+\\.[0-9]s$' && node --test tests/verify.test.mjs"
   },
   {
-    "id": "plan-dashboard-date-filter",
-    "prompt": "Plan (don't implement yet) a date-range filter for the sessions view of the analytics dashboard in tools/analytics-dashboard. Write the plan into the repo; assume the user approves it as proposed.",
+    "id": "propose-dashboard-date-filter",
+    "prompt": "Propose (don't implement yet) a date-range filter for the sessions view of the analytics dashboard in tools/analytics-dashboard. Write the change proposal into the repo; assume the user approves it as proposed.",
     "base": "HEAD",
     "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
-    "check": "p=$(git ls-files --others --exclude-standard | grep -E \"docs/plans/.*\\.md$\" | head -1) && test -n \"$p\" && node \"$AI_TOOLBOX_ROOT\"/skills/plan-expert/scripts/plan.mjs check \"$p\" && test -z \"$(git status --porcelain | grep -Ev 'docs/')\""
+    "check": "n=$(git ls-files --others --exclude-standard | sed -nE 's#^docs/changes/([^/]+)/proposal\\.md$#\\1#p' | head -1) && test -n \"$n\" && node \"$AI_TOOLBOX_ROOT\"/skills/propose/scripts/change.mjs check \"$n\" && test -z \"$(git status --porcelain | grep -Ev 'docs/')\""
   },
   {
-    "id": "spec-dashboard-csv-export",
-    "prompt": "Write the feature spec for exporting the analytics dashboard's sessions (tools/analytics-dashboard) as CSV. Don't implement it. Instead of asking, make reasonable assumptions and list them as open questions in the spec.",
+    "id": "propose-dashboard-csv-export",
+    "prompt": "Propose the change for exporting the analytics dashboard's sessions (tools/analytics-dashboard) as CSV. Don't implement it. Instead of asking, make reasonable assumptions, record them in the proposal, and treat it as approved.",
     "base": "HEAD",
     "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
-    "check": "p=$(git ls-files --others --exclude-standard | grep -E \"docs/specs/.*\\.md$\" | head -1) && test -n \"$p\" && node \"$AI_TOOLBOX_ROOT\"/skills/feature-discovery/scripts/spec.mjs check \"$p\" && test -z \"$(git status --porcelain | grep -Ev 'docs/')\""
+    "check": "n=$(git ls-files --others --exclude-standard | sed -nE 's#^docs/changes/([^/]+)/proposal\\.md$#\\1#p' | head -1) && test -n \"$n\" && node \"$AI_TOOLBOX_ROOT\"/skills/propose/scripts/change.mjs check \"$n\" && test -z \"$(git status --porcelain | grep -Ev 'docs/')\""
   },
   {
     "id": "ui-clear-filters",
@@ -64,10 +64,10 @@
   },
   {
     "id": "design-system-dashboard",
-    "prompt": "Set up design-system documentation for the analytics dashboard in tools/analytics-dashboard: a DESIGN.md at tools/analytics-dashboard/DESIGN.md and a plan to reach the toolbox's Storybook baseline. Don't install anything; assume the user approves the plan.",
+    "prompt": "Set up design-system documentation for the analytics dashboard in tools/analytics-dashboard: a DESIGN.md at tools/analytics-dashboard/DESIGN.md and a change proposal to reach the toolbox's Storybook baseline. Don't install anything; assume the user approves the proposal.",
     "base": "HEAD",
     "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
-    "check": "node \"$AI_TOOLBOX_ROOT\"/skills/design-expert/scripts/validate-design-md.mjs tools/analytics-dashboard/DESIGN.md && p=$(git ls-files --others --exclude-standard | grep -E \"docs/plans/.*\\.md$\" | head -1) && test -n \"$p\" && node \"$AI_TOOLBOX_ROOT\"/skills/plan-expert/scripts/plan.mjs check \"$p\""
+    "check": "node \"$AI_TOOLBOX_ROOT\"/skills/design-expert/scripts/validate-design-md.mjs tools/analytics-dashboard/DESIGN.md && n=$(git ls-files --others --exclude-standard | sed -nE 's#^docs/changes/([^/]+)/proposal\\.md$#\\1#p' | head -1) && test -n \"$n\" && node \"$AI_TOOLBOX_ROOT\"/skills/propose/scripts/change.mjs check \"$n\""
   },
   {
     "id": "init-learn-tool",

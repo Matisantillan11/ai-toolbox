@@ -18,8 +18,8 @@ function repo() {
   const git = (...a) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: dir })
   git("init", "-q", "-b", "main")
   fs.writeFileSync(path.join(dir, "AGENTS.md"), "# x\n")
-  fs.mkdirSync(path.join(dir, "docs/plans"), { recursive: true })
-  fs.writeFileSync(path.join(dir, "docs/plans/2026-01-01-a.md"), "")
+  fs.mkdirSync(path.join(dir, "docs/changes/csv-export"), { recursive: true })
+  fs.writeFileSync(path.join(dir, "docs/changes/csv-export/proposal.md"), "")
   git("add", ".")
   git("commit", "-qm", "init")
   return { dir, git }
@@ -31,7 +31,7 @@ test("on the default branch it says to branch first; on a feature branch it does
   const c = context(dir)
   assert.deepEqual({ ...c, repo: undefined }, {
     repo: undefined, branch: "main", defaultBranch: "main", needsBranch: true, changedFiles: 1,
-    instructions: "AGENTS.md", checks: "none configured", plans: ["docs/plans/2026-01-01-a.md"],
+    instructions: "AGENTS.md", checks: "none configured", changes: ["csv-export"],
   })
   git("switch", "-qc", "fix/x")
   assert.equal(context(dir).needsBranch, false)

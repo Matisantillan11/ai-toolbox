@@ -20,7 +20,7 @@ export function context(cwd) {
   const branch = git(root, "branch", "--show-current") || "(detached)";
   const remoteHead = git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")?.replace(/^origin\//, "");
   const defaultBranch = remoteHead ?? ["main", "master"].find((b) => git(root, "rev-parse", "--verify", "--quiet", `refs/heads/${b}`) !== null) ?? null;
-  const docs = (dir) => (fs.existsSync(path.join(root, dir)) ? fs.readdirSync(path.join(root, dir)).filter((f) => f.endsWith(".md")).sort().reverse().map((f) => `${dir}/${f}`) : []);
+  const changesDir = path.join(root, "docs/changes");
   const config = path.join(root, ".ai-toolbox", "project.json");
   return {
     repo: path.basename(root),
@@ -30,7 +30,7 @@ export function context(cwd) {
     changedFiles: (git(root, "status", "--porcelain") ?? "").split("\n").filter(Boolean).length,
     instructions: ["AGENTS.md", "CLAUDE.md"].find((f) => fs.existsSync(path.join(root, f))) ?? null,
     checks: fs.existsSync(config) ? ".ai-toolbox/project.json" : fs.existsSync(path.join(root, "package.json")) ? "package.json scripts" : "none configured",
-    plans: [...docs("docs/plans"), ...docs("docs/specs")].slice(0, 10),
+    changes: fs.existsSync(changesDir) ? fs.readdirSync(changesDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : [],
   };
 }
 
@@ -40,7 +40,7 @@ export function formatReport(c) {
     `repo: ${c.repo} (nkn project) · instructions: ${c.instructions ?? "none — consider init-project"}`,
     `branch: ${c.branch} · default: ${c.defaultBranch ?? "unknown"} · ${c.needsBranch ? "on the default branch: create <issue-number-or-type>/<slug> before editing" : "ok to edit here"}`,
     `uncommitted files: ${c.changedFiles} · checks: ${c.checks}`,
-    `plans/specs: ${c.plans.length ? c.plans.join(", ") : "none"}`,
+    `open changes (docs/changes): ${c.changes.length ? c.changes.join(", ") : "none"}`,
   ].join("\n");
 }
 

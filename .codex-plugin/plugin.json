@@ -1,6 +1,6 @@
 {
   "name": "ai-toolbox",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "description": "A curated set of skills and hooks for software teams. Covers accessibility auditing, completion checks, project initialization, design system management, and an end-to-end feature planning workflow kept in the GitHub repo.",
   "author": {
     "name": "Matias Santillan",
@@ -35,7 +35,7 @@
     ],
     "websiteURL": "https://github.com/Matisantillan11/ai-toolbox",
     "defaultPrompt": [
-      "Use $plan-expert to plan out this task",
+      "Use $propose to write a change proposal for this task",
       "Use $verify-task to check my finished change",
       "Use $a11y-auditor to check accessibility"
     ]

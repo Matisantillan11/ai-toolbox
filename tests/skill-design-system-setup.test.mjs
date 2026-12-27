@@ -28,11 +28,11 @@ test("no DESIGN.md → design-expert first", () => {
   assert.equal(s.storybook, "absent")
 })
 
-test("an invalid DESIGN.md stops at design-expert; an existing design-system plan is found", () => {
-  const s = stage(project({ "package.json": "{}", "DESIGN.md": "# no front matter\n", "docs/plans/2026-01-01-design-system.md": "" }))
+test("an invalid DESIGN.md stops at design-expert; an existing design-system change is found", () => {
+  const s = stage(project({ "package.json": "{}", "DESIGN.md": "# no front matter\n", "docs/changes/design-system/proposal.md": "" }))
   assert.equal(s.design, "invalid")
   assert.equal(s.next, "design-expert")
-  assert.equal(s.plan, "docs/plans/2026-01-01-design-system.md")
+  assert.equal(s.plan, "docs/changes/design-system")
 })
 
 test("CLI prints the stage and the next step", () => {

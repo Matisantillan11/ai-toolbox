@@ -13,16 +13,28 @@ Skills are reusable workflows invoked with a `/` command directly in Claude Code
 | Skill | Command | What it does |
 |---|---|---|
 | **init-project** | `/init-project` | Scans the codebase and generates an `AGENTS.md` with the detected stack, structure, and dev commands. Run this first on any new project. |
-| **orchestrate** | `/orchestrate` | Entry point for code-change work: states the goal (an uncommitted, verified diff), when each other skill helps, when delegating to a sub-agent pays off, and the completion criteria the Stop hook checks. |
+| **orchestrate** | `/orchestrate` | Entry point for code-change work. Runs the spec-driven workflow (see below) and ends at a verified diff with the completion report the Stop hook checks. |
 | **security-auditor** | `/security-auditor` | Reviews the uncommitted diff (or a branch diff) for security flaws and runs stack-native dependency audits when available. |
 | **a11y-auditor** | `/a11y-auditor` | Audits code or components for accessibility barriers against WCAG 2.2 (A, AA, AAA). Auto-detects web vs. mobile stack. |
-| **feature-discovery** | `/feature-discovery` | Acts as a functional analyst to gather all feature requirements through structured questioning. Writes the spec to `docs/specs/` and can open a tracking GitHub issue. |
-| **plan-expert** | `/plan-expert` | Turns a description, spec or GitHub issue into a short SDD with verifiable acceptance criteria and ordered subtasks, written to `docs/plans/YYYY-MM-DD-<slug>.md` (or where the project's instructions say) so the plan is reviewed and versioned with the code. |
+| **explore** | `/explore` | Read-only context before a change: code first (the source of truth), then living specs, completed changes and memory. Writes nothing; open questions push the work to `propose`. |
+| **impact** | `/impact` | Rates reach (callers, contracts, external consumers) and risk (criticality, reversibility, observability). `scripts/impact.mjs` turns the ratings and touched paths into a tier: low works inline, medium/high go to `propose`. |
+| **propose** | `/propose` | Interviews, designs and drafts the change in chat until you approve it, then writes `docs/changes/<name>/`: `proposal.md`, delta specs, `design.md` and vertical-slice `tasks.md`. Never writes code. |
+| **apply** | `/apply <name>` | Implements an approved change task by task, checking each one off, then runs `unslop`. Stops when `docs/changes/<name>/` doesn't exist. |
+| **sync** | `/sync <name>` | After verify, merges the ADDED/MODIFIED/REMOVED delta specs into `docs/specs/<capability>/spec.md` and moves the change to `docs/completed/<name>/`. All or nothing. |
 | **design-expert** | `/design-expert` | Extracts every confirmed design decision (color tokens, typography roles, radius, spacing, elevation, components, dark mode) and writes or reconciles a canonical `DESIGN.md`: YAML token front matter + fixed-order body referencing tokens as `{group.key}`, gated by a validation checklist. |
 | **design-system-docs** | `/design-system-docs` | Audits Storybook against a fixed baseline (Storybook 10, addon-docs/a11y/vitest, Chromatic, Vitest browser project, CSF3 co-located stories with `AllVariants` + `play` tests, Foundations MDX mirroring `DESIGN.md`) and outputs a scored, file-level gap report — or an exact setup plan when Storybook is absent. |
 | **component-scout** | `/component-scout` | Reads `DESIGN.md` and the Storybook docs, inventories every UI component and POC, classifies the request as component / poc / detect, maps each need to reuse / extend / new, recommends a composition pattern when it helps, and returns a reuse report or an implementation proposal. Read-only. |
-| **design-system-setup** | `/design-system-setup` | End-to-end design system setup. Runs `design-expert` → `design-system-docs` → `plan-expert` in sequence to document the design system, audit or plan Storybook, and write the execution plan into the repo. |
-| **verify-task** | `/verify-task` | Completion check, run once on the final diff: the project's checks through `scripts/verify.mjs` (verdict from exit codes), then the agent's built-in review (`/code-review`, Codex `/review`) and the acceptance criteria. |
+| **design-system-setup** | `/design-system-setup` | End-to-end design system setup. Runs `design-expert` → `design-system-docs` → `propose` in sequence to document the design system, audit or plan Storybook, and write the change proposal into the repo. |
+| **verify-task** | `/verify-task` | Report-only completion check, run once on the final diff: the project's checks through `scripts/verify.mjs` (verdict from exit codes), the agent's built-in review (`/code-review`, Codex `/review`), and a Completeness / Correctness / Coherence scorecard against the change's artifacts, with Critical / Warning / Suggestion issues and an archive-readiness verdict. |
+
+### The development workflow
+
+```
+explore → impact ─ low ──────→ implement inline → unslop → tripwire (impact.mjs --diff) → verify-task
+                 └ medium/high → propose (refine until approved) → apply (… → unslop) → verify-task → sync
+```
+
+A verify that isn't archive-ready sends the work back to `apply` (implementation gaps, at most 3 rounds) or to `propose` (a wrong requirement). Change folders live in `docs/changes/<name>/`, living specs in `docs/specs/<capability>/spec.md`, archived changes in `docs/completed/<name>/`; the format is in [change-format.md](skills/propose/references/change-format.md).
 
 ### How it works: skills, not sub-agent roles
 
@@ -348,17 +360,13 @@ All skills accept optional arguments. Run without arguments and the skill will a
 # Audit for WCAG AAA compliance
 /a11y-auditor --level AAA
 
-# Start a feature discovery session
-/feature-discovery
+# Propose a change from a GitHub issue or a description
+/propose --issue 42
+/propose --description "Allow users to export reports as PDF"
 
-# Start with an initial idea
-/feature-discovery --description "Allow users to export reports as PDF"
-
-# Plan from a GitHub issue
-/plan-expert --issue 42
-
-# Plan from a description
-/plan-expert --description "Build a user authentication flow with email and OAuth"
+# Implement an approved change, then archive it once verified
+/apply export-reports-pdf
+/sync export-reports-pdf
 
 # Document the project's design system
 /design-expert
@@ -366,7 +374,7 @@ All skills accept optional arguments. Run without arguments and the skill will a
 # Audit or plan Storybook documentation
 /design-system-docs
 
-# Full design system setup (design-expert + design-system-docs + plan-expert)
+# Full design system setup (design-expert + design-system-docs + propose)
 /design-system-setup
 
 # Deliver a change end to end (ends at an uncommitted, verified diff)
@@ -381,7 +389,7 @@ node skills/verify-task/scripts/verify.mjs
 Describe the task; the skill descriptions tell Claude which one fits.
 
 ```
-"I want to plan the user notification system"      # feature-discovery / plan-expert
+"I want to plan the user notification system"      # orchestrate → explore → impact → propose
 "Set up the design system for this project"        # design-system-setup
 "Implement issue #42 and leave it verified"       # orchestrate
 ```

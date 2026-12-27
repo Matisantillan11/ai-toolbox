@@ -1,0 +1,10 @@
+interface:
+  display_name: "Apply"
+  short_description: "Implement an approved change task by task"
+  default_prompt: "Use $apply to implement this change."
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "ai__toolbox"
+      description: "AI Toolbox NKN and analytics MCP server"

@@ -1,0 +1,10 @@
+interface:
+  display_name: "Explore"
+  short_description: "Gather code, spec and history context before a change"
+  default_prompt: "Use $explore to gather context for this request."
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "ai__toolbox"
+      description: "AI Toolbox NKN and analytics MCP server"

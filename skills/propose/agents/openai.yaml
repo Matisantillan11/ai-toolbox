@@ -1,0 +1,10 @@
+interface:
+  display_name: "Propose"
+  short_description: "Write an approved change proposal: specs, design and tasks"
+  default_prompt: "Use $propose to write a change proposal for this."
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "ai__toolbox"
+      description: "AI Toolbox NKN and analytics MCP server"

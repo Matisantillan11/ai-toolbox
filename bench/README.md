@@ -73,7 +73,7 @@ How to run a before/after comparison:
 
 ### A new eval task
 
-Add an entry to `evals/tasks.json`. Its `check` decides pass/fail deterministically. It runs in the task's worktree with `$AI_TOOLBOX_ROOT` pointing at the toolbox checkout, so it can call the skills' own scripts (for example `node "$AI_TOOLBOX_ROOT/skills/plan-expert/scripts/plan.mjs" check <file>`) even when the task's base commit predates them. Before paying for a run, confirm that the check fails on an untouched worktree and passes on a correct fix you apply by hand. Fixtures the task needs (for example a file with a planted vulnerability) live in `evals/fixtures/` and are copied in `setup`.
+Add an entry to `evals/tasks.json`. Its `check` decides pass/fail deterministically. It runs in the task's worktree with `$AI_TOOLBOX_ROOT` pointing at the toolbox checkout, so it can call the skills' own scripts (for example `node "$AI_TOOLBOX_ROOT/skills/propose/scripts/change.mjs" check <name>`) even when the task's base commit predates them. Before paying for a run, confirm that the check fails on an untouched worktree and passes on a correct fix you apply by hand. Fixtures the task needs (for example a file with a planted vulnerability) live in `evals/fixtures/` and are copied in `setup`.
 
 ## Adding scenarios
 

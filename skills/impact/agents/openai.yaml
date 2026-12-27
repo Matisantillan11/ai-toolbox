@@ -1,0 +1,10 @@
+interface:
+  display_name: "Impact"
+  short_description: "Rate a change low, medium or high and pick inline or propose"
+  default_prompt: "Use $impact to rate the impact of this change."
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "ai__toolbox"
+      description: "AI Toolbox NKN and analytics MCP server"

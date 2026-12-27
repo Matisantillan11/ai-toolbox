@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "A curated set of skills and hooks for software teams. Covers accessibility auditing, code review, project initialization, and an end-to-end feature planning workflow kept in the GitHub repo.",
-    "version": "3.0.0"
+    "version": "4.0.0"
   },
   "plugins": [
     {
@@ -16,7 +16,7 @@
         "repo": "Matisantillan11/ai-toolbox"
       },
       "description": "Skills and hooks for software teams: accessibility auditing, code review, project initialization, and feature planning kept in the GitHub repo.",
-      "version": "3.0.0",
+      "version": "4.0.0",
       "author": {
         "name": "Matias Santillan",
         "email": "matias1.santillan@gmail.com"

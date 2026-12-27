@@ -1,0 +1,10 @@
+interface:
+  display_name: "Sync"
+  short_description: "Merge a verified change into the living specs and archive it"
+  default_prompt: "Use $sync to archive this change."
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "ai__toolbox"
+      description: "AI Toolbox NKN and analytics MCP server"

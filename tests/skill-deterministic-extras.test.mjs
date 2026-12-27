@@ -12,7 +12,7 @@ import { compare, cssVars, extract } from "../skills/design-expert/scripts/extra
 import { contrast, contrastPairs, detectStack, parseColor } from "../skills/a11y-auditor/scripts/a11y-context.mjs"
 import { sinkScan } from "../skills/security-auditor/scripts/sink-scan.mjs"
 import { detect } from "../skills/init-project/scripts/detect.mjs"
-import { extractCriteria, findPlan } from "../skills/verify-task/scripts/criteria.mjs"
+import { extractCriteria, findChange } from "../skills/verify-task/scripts/criteria.mjs"
 import { inventory } from "../skills/component-scout/scripts/inventory.mjs"
 
 const script = (rel) => fileURLToPath(new URL(`../skills/${rel}`, import.meta.url))
@@ -136,23 +136,24 @@ test("detect: stack with versions, package manager, checks, env names, layout an
   assert.deepEqual([go.languages, go.packageManager], [["Go"], null])
 })
 
-test("criteria: the branch's plan, its acceptance criteria (plan and subtasks), not other checkboxes", () => {
-  const plan = "# Plan\n## Acceptance criteria\n- [ ] Redirects to /home\n- [x] Keeps the query string\n## Subtasks\n- [ ] T1 build it\n  **Acceptance criteria:**\n  - [ ] 302 on success\n- [ ] T2 next subtask\n## Out of scope\n- [ ] not a criterion\n"
-  assert.deepEqual(extractCriteria(plan).map((c) => c.text), ["Redirects to /home", "Keeps the query string", "302 on success"])
-  const dir = project({ "docs/plans/2026-01-01-login-redirect.md": plan, "docs/plans/2026-01-02-other.md": "" })
-  assert.equal(findPlan(dir, "fix/login-redirect"), "docs/plans/2026-01-01-login-redirect.md")
-  assert.equal(findPlan(dir, "feat/42-login-redirect"), "docs/plans/2026-01-01-login-redirect.md")
+test("criteria: the branch's change and its acceptance criteria, not other checkboxes", () => {
+  const proposal = "# CSV export\n## Acceptance criteria\n- [ ] Redirects to /home\n- [x] Keeps the query string\n- Item\n  **Acceptance criteria:**\n  - [ ] 302 on success\n## Out of scope\n- [ ] not a criterion\n"
+  assert.deepEqual(extractCriteria(proposal).map((c) => c.text), ["Redirects to /home", "Keeps the query string", "302 on success"])
+  const dir = project({ "docs/changes/login-redirect/proposal.md": proposal, "docs/changes/other/proposal.md": "" })
+  assert.equal(findChange(dir, "fix/login-redirect"), "login-redirect")
+  assert.equal(findChange(dir, "feat/42-login-redirect"), "login-redirect")
 })
 
-test("criteria CLI: numbered criteria and changed files; exit 1 without a plan", () => {
+test("criteria CLI: numbered criteria, task progress and changed files; exit 1 without a change", () => {
   const { dir, git } = gitRepo({})
   git("switch", "-qc", "fix/login-redirect")
   assert.equal(spawnSync(process.execPath, [script("verify-task/scripts/criteria.mjs")], { cwd: dir }).status, 1)
-  fs.mkdirSync(path.join(dir, "docs/plans"), { recursive: true })
-  fs.writeFileSync(path.join(dir, "docs/plans/2026-01-01-login-redirect.md"), "## Acceptance criteria\n- [ ] Redirects to /home\n")
+  fs.mkdirSync(path.join(dir, "docs/changes/login-redirect"), { recursive: true })
+  fs.writeFileSync(path.join(dir, "docs/changes/login-redirect/proposal.md"), "## Acceptance criteria\n- [ ] Redirects to /home\n")
+  fs.writeFileSync(path.join(dir, "docs/changes/login-redirect/tasks.md"), "- [x] 1.1 Redirect\n- [ ] 1.2 Test\n")
   const r = spawnSync(process.execPath, [script("verify-task/scripts/criteria.mjs")], { cwd: dir, encoding: "utf-8" })
   assert.equal(r.status, 0)
-  assert.equal(r.stdout, "plan: docs/plans/2026-01-01-login-redirect.md\n1. Redirects to /home\nchanged files (1): docs/plans/2026-01-01-login-redirect.md\n")
+  assert.equal(r.stdout, "change: docs/changes/login-redirect\n1. Redirects to /home\ntasks: 1/2 done, open: docs/changes/login-redirect/tasks.md:2\nchanged files (2): docs/changes/login-redirect/proposal.md, docs/changes/login-redirect/tasks.md\n")
 })
 
 test("inventory: native elements outside the UI dir that a design-system component replaces", () => {

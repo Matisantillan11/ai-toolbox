@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Deterministic stage detection for the design-system pipeline: which step to run next, from the
-// sibling skills' own scripts (design-expert's validator, design-system-docs' audit) and the plans folder.
+// sibling skills' own scripts (design-expert's validator, design-system-docs' audit) and the open changes.
 // Usage: node stage.mjs [--cwd <dir>] [--json]
 // Exit: 0 printed · 2 sibling skills missing.
 import { spawnSync } from "node:child_process";
@@ -28,17 +28,17 @@ export function stage(root) {
       score = `${r.score}/${r.max}`;
     } catch { /* unparsable audit output: leave storybook unknown */ }
   }
-  const plansDir = path.join(root, "docs/plans");
-  const plan = fs.existsSync(plansDir) ? fs.readdirSync(plansDir).filter((f) => /design-system|storybook/.test(f)).sort().pop() : undefined;
+  const changesDir = path.join(root, "docs/changes");
+  const plan = fs.existsSync(changesDir) ? fs.readdirSync(changesDir).filter((f) => /design-system|storybook/.test(f)).sort().pop() : undefined;
   const next = design !== "valid" ? "design-expert" : audit.status === 0 ? "done" : "design-system-docs";
-  return { design, storybook, score, auditPassed: audit.status === 0, plan: plan ? `docs/plans/${plan}` : null, next };
+  return { design, storybook, score, auditPassed: audit.status === 0, plan: plan ? `docs/changes/${plan}` : null, next };
 }
 
 /** @param {ReturnType<typeof stage>} s */
 export function formatReport(s) {
   const nextLine = {
     "design-expert": `next: design-expert (DESIGN.md ${s.design}; the audit needs a valid one)`,
-    "design-system-docs": `next: design-system-docs, then plan-expert${s.plan ? ` (update ${s.plan})` : ""}`,
+    "design-system-docs": `next: design-system-docs, then propose${s.plan ? ` (update ${s.plan})` : ""}`,
     done: "next: nothing, every design-system-docs check passes",
   }[s.next];
   return [`DESIGN.md: ${s.design} · Storybook: ${s.storybook}${s.score ? ` (score ${s.score})` : ""} · plan: ${s.plan ?? "none"}`, nextLine].join("\n");
