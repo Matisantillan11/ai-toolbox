@@ -29,9 +29,9 @@ Skills are reusable workflows invoked with a `/` command directly in Claude Code
 
 ### The development workflow
 
-[![ai-toolbox development workflow](docs/workflow/workflow.png)](docs/workflow/workflow.html)
+![ai-toolbox development workflow](docs/workflow/workflow.png)
 
-Open [workflow.html](docs/workflow/workflow.html) locally for the interactive version (guided views, search, light/dark). The source is [workflow.json](docs/workflow/workflow.json), rendered with [archify](https://github.com/tt-a1i/archify).
+The source is [workflow.json](docs/workflow/workflow.json), rendered with [archify](https://github.com/tt-a1i/archify) (`archify deliver workflow docs/workflow/workflow.json <out>.html` for the interactive version).
 
 A verify that isn't archive-ready sends the work back to `apply` (implementation gaps, at most 3 rounds) or to `propose` (a wrong requirement). Change folders live in `docs/changes/<name>/`, living specs in `docs/specs/<capability>/spec.md`, archived changes in `docs/completed/<name>/`; the format is in [change-format.md](skills/propose/references/change-format.md).
 
