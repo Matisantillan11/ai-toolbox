@@ -18,7 +18,7 @@ allowed-tools: Read Grep Glob Edit Write Bash AskUserQuestion mcp__ai__toolbox__
 3. **Low → inline:** state 2–3 testable criteria, make the smallest change, run `unslop`, then `impact`'s tripwire (`impact.mjs --diff`). If it trips, go to `propose`.
 4. **Medium or high → `propose`:** shown to the user and refined until explicitly approved, then written to `docs/changes/<name>/`. A name given up front for an existing change skips to `apply`.
 5. `apply <name>`: task by task, ending with `unslop`.
-6. `verify-task` once on the final diff. Not archive-ready → back to `apply` for implementation gaps (at most 3 rounds) or to `propose` for a wrong requirement. Add `security-auditor` for a high tier or auth, input, secrets or dependencies, `a11y-auditor` for UI.
+6. `verify-task` once on the final diff. Not archive-ready → back to `apply` for implementation gaps (at most 3 rounds) or to `propose` for a wrong requirement. Add `security-auditor` for a high tier or auth, input, secrets or dependencies, `frontend-craft` and `a11y-auditor` for UI.
 7. `sync <name>` once verify finds it archive-ready. Inline work has nothing to sync.
 
 **Other routes:**

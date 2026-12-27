@@ -1,0 +1,10 @@
+interface:
+  display_name: "Frontend Craft"
+  short_description: "UX, visual craft, anti-slop and trust standard for frontend work"
+  default_prompt: "Use $frontend-craft to check this frontend change."
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "ai__toolbox"
+      description: "AI Toolbox NKN and analytics MCP server"

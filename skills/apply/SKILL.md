@@ -14,7 +14,7 @@ Turns an approved proposal into code, one task at a time, and nothing beyond it.
 **Read before coding:** `proposal.md` (scope and criteria), the delta specs under `specs/` (the requirements and scenarios), `design.md` (the approach) and the project instructions.
 
 **Each task, in order:**
-1. Make the smallest change the task calls for in the project files, following the surrounding code. A bug-shaped task starts with a failing test.
+1. Make the smallest change the task calls for in the project files, following the surrounding code. A bug-shaped task starts with a failing test. A UI task follows `frontend-craft`: `DESIGN.md` tokens, existing components, every state.
 2. Run the focused tests for what changed.
 3. Check the task off: `- [ ]` → `- [x]` at the reported `sourcePath:line`.
 

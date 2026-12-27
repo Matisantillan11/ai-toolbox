@@ -17,6 +17,8 @@ Answers one question: does the implementation match what was agreed? It creates 
 
 **3. The change's artifacts.** `node <this skill's directory>/scripts/criteria.mjs` finds the branch's change in `docs/changes/` and lists its acceptance criteria, task progress and the changed files (`--change <name>` to pick one). Read its delta specs and `design.md`. No change (inline work) → the criteria stated inline or in the GitHub issue. Each criterion is ✅ met with file:line evidence, ⚠️ partial, or ❌ not met.
 
+**3b. UI changes.** When the diff touches UI files, run `frontend-craft`'s `scripts/ui-scan.mjs` on them and review them through its lenses (with `a11y-auditor` for accessibility). Its p0/p1 findings are Critical, p2 Warning, p3 Suggestion, and its per-lens scores go in the report.
+
 **Scorecard**, each dimension pass / partial / fail:
 - **Completeness:** every task checked off, every criterion met, every ADDED or MODIFIED scenario implemented.
 - **Correctness:** the checks pass, and the review found no defect in logic, security or error handling.

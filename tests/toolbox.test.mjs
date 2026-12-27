@@ -49,7 +49,7 @@ test("no skill instructs a git write or PR creation", () => {
 
 test("skills referenced in backticks by orchestrate exist", () => {
   for (const [, name] of read("skills/orchestrate/SKILL.md").matchAll(/`([a-z]+(?:-[a-z0-9]+)+)`/g)) {
-    if (["explore", "impact", "propose", "apply", "sync", "unslop", "component-scout", "design-system-setup", "verify-task", "security-auditor", "a11y-auditor"].includes(name)) {
+    if (["explore", "impact", "propose", "apply", "sync", "unslop", "frontend-craft", "component-scout", "design-system-setup", "verify-task", "security-auditor", "a11y-auditor"].includes(name)) {
       assert.ok(skills.includes(name), `orchestrate references missing skill ${name}`)
     }
   }
