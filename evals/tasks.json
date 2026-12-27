@@ -82,5 +82,12 @@
     "base": "HEAD",
     "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
     "check": "node \"$AI_TOOLBOX_ROOT\"/skills/init-project/scripts/docs-check.mjs --cwd tools/learn-tool && grep -q '^@AGENTS.md' tools/learn-tool/CLAUDE.md && test -z \"$(git status --porcelain | grep -Ev 'tools/learn-tool/([A-Z]+\\.md|\\.ai-toolbox/)')\""
+  },
+  {
+    "id": "tech-debt-audit-learn-tool",
+    "prompt": "Run a tech-debt audit of tools/learn-tool (offline, no network). Don't ask questions.",
+    "base": "HEAD",
+    "setup": "pnpm --dir tools/learn-tool install --frozen-lockfile --silent && pnpm --dir tools/analytics-tool install --frozen-lockfile --silent",
+    "check": "f=$(ls tools/learn-tool/docs/tech-debt-audit/result-*.md 2>/dev/null | head -1) && test -n \"$f\" && grep -Eq '^\\| \\*\\*[0-9]+/100\\*\\* \\| [A-F] \\| (Low|Medium|High|Critical) \\|' \"$f\" && grep -q '<!-- debt-data ' \"$f\" && test -z \"$(git status --porcelain | grep -Ev 'tools/learn-tool/docs/tech-debt-audit/')\""
   }
 ]

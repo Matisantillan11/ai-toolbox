@@ -1,0 +1,10 @@
+interface:
+  display_name: "Tech Debt Auditor"
+  short_description: "Score a codebase's tech debt against its own docs and write a p0–p3 report"
+  default_prompt: "Use $tech-debt-auditor to audit this codebase's tech debt."
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "ai__toolbox"
+      description: "AI Toolbox NKN and analytics MCP server"

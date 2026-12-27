@@ -50,10 +50,15 @@ export function localVersion(root, name) {
   return range && !/^(catalog|workspace):/.test(range) && clean(range) ? { version: clean(range), source: "range" } : null;
 }
 
+/** The registry's latest stable version of a package, or null offline. */
+export async function latestVersion(name, fetchImpl = globalThis.fetch) {
+  return (await getJson(`https://registry.npmjs.org/${name.replace("/", "%2f")}/latest`, fetchImpl))?.version ?? null;
+}
+
 /** One package: {name, version, major, source}; undeclared packages fall back to the registry's latest. */
 async function resolvePackage(root, name, fetchImpl) {
   const local = localVersion(root, name);
-  const latest = local ? null : (await getJson(`https://registry.npmjs.org/${name.replace("/", "%2f")}/latest`, fetchImpl))?.version;
+  const latest = local ? null : await latestVersion(name, fetchImpl);
   const version = local?.version ?? latest ?? null;
   return { name, version, major: version ? Number.parseInt(version, 10) : null, source: local?.source ?? (latest ? "latest" : "unknown") };
 }

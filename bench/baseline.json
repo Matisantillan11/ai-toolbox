@@ -1,13 +1,13 @@
 {
   "version": "4.1.0",
-  "toolbox": "9fb4ba4-dirty",
+  "toolbox": "c4a71c3-dirty",
   "node": "v24.21.0",
   "machine": "darwin-arm64 Apple M5 Pro",
   "runs": 15,
   "footprint": {
     "perSession": {
       "sessionContext": 69,
-      "skillListing": 612
+      "skillListing": 648
     },
     "perEngineeringPrompt": {
       "nudge": 43
@@ -98,6 +98,11 @@
         "skill": 317,
         "references": 0
       },
+      "tech-debt-auditor": {
+        "listing": 36,
+        "skill": 340,
+        "references": 884
+      },
       "unslop": {
         "listing": 34,
         "skill": 697,
@@ -112,44 +117,44 @@
   },
   "hooks": {
     "node startup (reference)": {
-      "median": 26.9,
-      "p95": 28.3,
-      "min": 26.1
+      "median": 26.6,
+      "p95": 28.1,
+      "min": 24.6
     },
     "session-start": {
-      "median": 29.7,
-      "p95": 32,
-      "min": 28.1
+      "median": 29,
+      "p95": 31,
+      "min": 28.4
     },
     "orchestrate-nudge (engineering prompt)": {
-      "median": 34.5,
-      "p95": 39.5,
-      "min": 33.5
+      "median": 33.8,
+      "p95": 36.4,
+      "min": 32.3
     },
     "orchestrate-nudge (question)": {
-      "median": 33.5,
-      "p95": 36.3,
-      "min": 31.7
+      "median": 32.1,
+      "p95": 35.2,
+      "min": 30.7
     },
     "guard (allowed command)": {
-      "median": 30.4,
-      "p95": 31.9,
-      "min": 28.8
+      "median": 29.3,
+      "p95": 31.1,
+      "min": 27.9
     },
     "guard (blocked command)": {
-      "median": 30.2,
-      "p95": 31.7,
-      "min": 29
+      "median": 33.3,
+      "p95": 899075.3,
+      "min": 30.3
     },
     "report-guard (code-change turn)": {
-      "median": 42.4,
-      "p95": 45.7,
-      "min": 40.5
+      "median": 43.2,
+      "p95": 45.8,
+      "min": 40.9
     },
     "token-collector (Stop)": {
-      "median": 30.7,
-      "p95": 33.4,
-      "min": 29.7
+      "median": 30.9,
+      "p95": 33,
+      "min": 29.6
     }
   }
 }
